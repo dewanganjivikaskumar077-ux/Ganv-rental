@@ -702,3 +702,132 @@ class ListingDetailPage extends StatelessWidget {
         'ownerId': data['ownerId'],
         'renterId': user.uid,
         'renterEmail': user.email ??
+
+'',
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Booking request bhej di gayi.')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking error: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rent = data['rent'] ?? 0;
+    final period = data['rentPeriod'] ?? '';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Listing Details')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Text(
+            data['title']?.toString() ?? 'Rental Listing',
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          Text('Category: ${data['category'] ?? '-'}'),
+          Text('Location: ${data['location'] ?? '-'}'),
+          Text('Rent: ₹$rent / $period'),
+          const SizedBox(height: 12),
+          Text(data['description']?.toString() ?? 'No description'),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: () => requestBooking(context),
+            icon: const Icon(Icons.event_available),
+            label: const Text('Booking Request Bheje'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MyBookingsPage extends StatelessWidget {
+  const MyBookingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Center(child: Text('Login zaroori hai.'));
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Meri Bookings')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('bookings')
+            .where('renterId', isEqualTo: user.uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final docs = snapshot.data!.docs;
+          if (docs.isEmpty) {
+            return const Center(child: Text('Abhi koi booking nahi hai.'));
+          }
+
+          return ListView.builder(
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final booking = docs[index].data();
+              return Card(
+                child: ListTile(
+                  leading: const Icon(Icons.event_note),
+                  title: Text(
+                    booking['listingTitle']?.toString() ?? 'Rental',
+                  ),
+                  subtitle: Text(
+                    'Status: ${booking['status'] ?? 'pending'}',
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profile')),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(user?.displayName ?? 'User'),
+            Text(user?.email ?? ''),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await FirebaseAuth.instance.signOut();
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Logout'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
