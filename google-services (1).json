@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "597443464248",
+    "project_id": "ganv-rental",
+    "storage_bucket": "ganv-rental.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:597443464248:android:9b1ffba2c269ed64ee6acd",
+        "android_client_info": {
+          "package_name": "in.ganvrental.ganvrental"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCocRqaMog-6UnuKfFvZX21UIY2o-knkk8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
