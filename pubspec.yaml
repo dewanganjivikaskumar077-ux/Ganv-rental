@@ -28,4 +28,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  
+  firebase_storage: ^13.0.0
+  image_picker: ^1.2.1  
