@@ -1,13 +1,56 @@
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   runApp(const GanvRentalApp());
+}
+
+final db = FirebaseFirestore.instance;
+final storage = FirebaseStorage.instance;
+final picker = ImagePicker();
+
+const green = Color(0xFF16834A);
+const bg = Color(0xFFF5F8F5);
+
+void message(BuildContext context, String text) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(text),
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+}
+
+Future<String?> uploadImage({
+  required String folder,
+  required String uid,
+}) async {
+  final picked = await picker.pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 75,
+    maxWidth: 1200,
+  );
+
+  if (picked == null) return null;
+
+  final file = File(picked.path);
+  final ref = storage.ref('$folder/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+
+  final task = await ref.putFile(
+    file,
+    SettableMetadata(contentType: 'image/jpeg'),
+  );
+
+  return await task.ref.getDownloadURL();
 }
 
 class GanvRentalApp extends StatelessWidget {
@@ -20,20 +63,23 @@ class GanvRentalApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: Colors.green,
-        scaffoldBackgroundColor: const Color(0xFFF6F8F5),
+        colorSchemeSeed: green,
+        scaffoldBackgroundColor: bg,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,
           centerTitle: false,
+        ),
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          },
         ),
       ),
       home: const AuthGate(),
     );
   }
 }
-
-// AUTH GATE
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -49,17 +95,13 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        if (snapshot.data == null) {
-          return const LoginPage();
-        }
+        if (snapshot.data == null) return const LoginPage();
 
         return const HomePage();
       },
     );
   }
 }
-
-// LOGIN AND REGISTRATION
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -69,79 +111,63 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
-  final nameController = TextEditingController();
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final name = TextEditingController();
 
-  bool isRegister = false;
+  bool register = false;
   bool loading = false;
 
   Future<void> submit() async {
-    final email = emailController.text.trim();
-    final password = passwordController.text.trim();
-    final name = nameController.text.trim();
+    if (loading) return;
 
-    if (email.isEmpty ||
-        password.isEmpty ||
-        (isRegister && name.isEmpty)) {
-      showMessage('Sabhi zaroori details bharo.');
+    final e = email.text.trim();
+    final p = password.text.trim();
+    final n = name.text.trim();
+
+    if (e.isEmpty || p.isEmpty || (register && n.isEmpty)) {
+      message(context, 'Sabhi zaroori details bharo.');
       return;
     }
 
-    if (password.length < 6) {
-      showMessage('Password kam se kam 6 characters ka hona chahiye.');
+    if (p.length < 6) {
+      message(context, 'Password kam se kam 6 characters ka hona chahiye.');
       return;
     }
 
     setState(() => loading = true);
 
     try {
-      if (isRegister) {
+      if (register) {
         final result = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+            .createUserWithEmailAndPassword(email: e, password: p);
 
-        await result.user!.updateDisplayName(name);
+        await result.user!.updateDisplayName(n);
 
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(result.user!.uid)
-            .set({
-          'name': name,
-          'email': email,
+        await db.collection('users').doc(result.user!.uid).set({
+          'name': n,
+          'email': e,
           'role': 'user',
           'createdAt': FieldValue.serverTimestamp(),
         });
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
+          email: e,
+          password: p,
         );
       }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) showMessage(e.message ?? 'Authentication error.');
     } catch (e) {
-      if (mounted) showMessage('Error: $e');
+      if (mounted) message(context, 'Login/Register error: $e');
     }
 
-    if (mounted) {
-      setState(() => loading = false);
-    }
-  }
-
-  void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    if (mounted) setState(() => loading = false);
   }
 
   @override
   void dispose() {
-    emailController.dispose();
-    passwordController.dispose();
-    nameController.dispose();
+    email.dispose();
+    password.dispose();
+    name.dispose();
     super.dispose();
   }
 
@@ -156,51 +182,41 @@ class _LoginPageState extends State<LoginPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(
-                  Icons.home_work_rounded,
-                  size: 76,
-                  color: Colors.green,
-                ),
+                const Icon(Icons.home_work_rounded, size: 75, color: green),
                 const SizedBox(height: 12),
                 const Text(
                   'Ganv Rental',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
                 ),
                 const Text(
                   'Gaon mein kiraye ki suvidha',
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 32),
-                if (isRegister)
+                const SizedBox(height: 30),
+                if (register)
                   TextField(
-                    controller: nameController,
+                    controller: name,
                     decoration: const InputDecoration(
                       labelText: 'Poora naam',
-                      prefixIcon: Icon(Icons.person),
                       border: OutlineInputBorder(),
                     ),
                   ),
-                if (isRegister) const SizedBox(height: 14),
+                if (register) const SizedBox(height: 12),
                 TextField(
-                  controller: emailController,
+                  controller: email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Email',
-                    prefixIcon: Icon(Icons.email),
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 TextField(
-                  controller: passwordController,
+                  controller: password,
                   obscureText: true,
                   decoration: const InputDecoration(
                     labelText: 'Password',
-                    prefixIcon: Icon(Icons.lock),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -209,16 +225,12 @@ class _LoginPageState extends State<LoginPage> {
                   onPressed: loading ? null : submit,
                   child: loading
                       ? const CircularProgressIndicator()
-                      : Text(isRegister ? 'Account banao' : 'Login'),
+                      : Text(register ? 'Account banao' : 'Login'),
                 ),
                 TextButton(
-                  onPressed: loading
-                      ? null
-                      : () => setState(() => isRegister = !isRegister),
+                  onPressed: () => setState(() => register = !register),
                   child: Text(
-                    isRegister
-                        ? 'Pehle se account hai? Login'
-                        : 'Naya account banao',
+                    register ? 'Login par jao' : 'Naya account banao',
                   ),
                 ),
               ],
@@ -230,8 +242,6 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-// MAIN HOME PAGE
-
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -240,7 +250,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int selectedIndex = 0;
+  int selected = 0;
 
   final pages = const [
     ListingsPage(),
@@ -258,8 +268,8 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.dashboard),
-            tooltip: 'Admin Dashboard',
+            tooltip: 'Dashboard',
+            icon: const Icon(Icons.dashboard_rounded),
             onPressed: () {
               Navigator.push(
                 context,
@@ -270,8 +280,8 @@ class _HomePageState extends State<HomePage> {
             },
           ),
           IconButton(
+            tooltip: 'Nayi Listing',
             icon: const Icon(Icons.add_circle_outline),
-            tooltip: 'Nayi listing',
             onPressed: () {
               Navigator.push(
                 context,
@@ -283,12 +293,16 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: pages[selectedIndex],
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: KeyedSubtree(
+          key: ValueKey(selected),
+          child: pages[selected],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
-        },
+        selectedIndex: selected,
+        onDestinationSelected: (i) => setState(() => selected = i),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -301,6 +315,7 @@ class _HomePageState extends State<HomePage> {
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],
@@ -309,7 +324,15 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-// RENTAL LISTINGS
+const categories = [
+  'Sabhi',
+  'Makan',
+  'Kamra',
+  'Dukaan',
+  'Gaadi',
+  'Kheti Upkaran',
+  'Jameen',
+];
 
 class ListingsPage extends StatefulWidget {
   const ListingsPage({super.key});
@@ -319,128 +342,98 @@ class ListingsPage extends StatefulWidget {
 }
 
 class _ListingsPageState extends State<ListingsPage> {
-  String selectedCategory = 'Sabhi';
-  String searchText = '';
-
-  final categories = [
-    'Sabhi',
-    'Makan',
-    'Kamra',
-    'Dukaan',
-    'Gaadi',
-    'Kheti Upkaran',
-    'Jameen',
-  ];
+  String search = '';
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: TextField(
-            onChanged: (value) {
-              setState(() => searchText = value.toLowerCase());
-            },
-            decoration: InputDecoration(
-              hintText: 'Kya kiraye par chahiye?',
-              prefixIcon: const Icon(Icons.search),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+    return DefaultTabController(
+      length: categories.length,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: TextField(
+              onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Saman ya gaon search karein...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
               ),
             ),
           ),
-        ),
-        SizedBox(
-          height: 48,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: categories.length,
-            itemBuilder: (context, index) {
-              final category = categories[index];
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ChoiceChip(
-                  label: Text(category),
-                  selected: selectedCategory == category,
-                  onSelected: (_) {
-                    setState(() => selectedCategory = category);
-                  },
-                ),
-              );
-            },
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: green,
+            indicatorColor: green,
+            tabs: categories.map((c) => Tab(text: c)).toList(),
           ),
-        ),
-        Expanded(
-          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('listings')
-                .orderBy('createdAt', descending: true)
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Center(
-                  child: Text('Listings load nahi ho pa rahi hain.'),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: db.collection('listings')
+                  .orderBy('createdAt', descending: true)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(child: Text('Error: ${snapshot.error}'));
+                }
+
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final docs = snapshot.data!.docs;
+
+                return TabBarView(
+                  children: categories.map((category) {
+                    final filtered = docs.where((doc) {
+                      final d = doc.data();
+                      final title = (d['title'] ?? '').toString().toLowerCase();
+                      final location = (d['location'] ?? '').toString().toLowerCase();
+                      final cat = (d['category'] ?? '').toString();
+
+                      final categoryMatch =
+                          category == 'Sabhi' || category == cat;
+
+                      final searchMatch = search.isEmpty ||
+                          title.contains(search) ||
+                          location.contains(search) ||
+                          cat.toLowerCase().contains(search);
+
+                      return categoryMatch &&
+                          searchMatch &&
+                          d['available'] != false;
+                    }).toList();
+
+                    if (filtered.isEmpty) {
+                      return const Center(
+                        child: Text('Koi saman nahi mila.'),
+                      );
+                    }
+
+                    return ListView.builder(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final doc = filtered[index];
+                        return ListingCard(
+                          id: doc.id,
+                          data: doc.data(),
+                        );
+                      },
+                    );
+                  }).toList(),
                 );
-              }
-
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              final docs = snapshot.data?.docs ?? [];
-
-              final filtered = docs.where((doc) {
-                final data = doc.data();
-                final category = data['category'] ?? '';
-                final title =
-                    (data['title'] ?? '').toString().toLowerCase();
-                final location =
-                    (data['location'] ?? '').toString().toLowerCase();
-
-                final categoryMatch = selectedCategory == 'Sabhi' ||
-                    category == selectedCategory;
-
-                final searchMatch = searchText.isEmpty ||
-                    title.contains(searchText) ||
-                    location.contains(searchText);
-
-                return categoryMatch &&
-                    searchMatch &&
-                    data['available'] != false;
-              }).toList();
-
-              if (filtered.isEmpty) {
-                return const Center(
-                  child: Text(
-                    'Abhi koi listing nahi mili.\n'
-                    'Aap pehli listing jod sakte hain.',
-                    textAlign: TextAlign.center,
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: filtered.length,
-                itemBuilder: (context, index) {
-                  final doc = filtered[index];
-
-                  return ListingCard(
-                    id: doc.id,
-                    data: doc.data(),
-                  );
-                },
-              );
-            },
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -457,48 +450,204 @@ class ListingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
+    final image = data['imageUrl']?.toString() ?? '';
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
       margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(14),
-        leading: CircleAvatar(
-          radius: 27,
-          backgroundColor: Colors.green.shade50,
-          child: const Icon(Icons.home_work, color: Colors.green),
-        ),
-        title: Text(
-          data['title'] ?? 'Rental listing',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            '${data['category'] ?? ''}\n'
-            '${data['location'] ?? ''}\n'
-            '₹${data['rent'] ?? 0} / ${data['rentPeriod'] ?? 'Mahina'}',
+      child: Card(
+        color: Colors.white,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ListingDetailPage(id: id, data: data),
+              ),
+            );
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (image.isNotEmpty)
+                Hero(
+                  tag: 'listing_$id',
+                  child: Image.network(
+                    image,
+                    height: 185,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        const SizedBox(height: 100, child: Icon(Icons.image)),
+                  ),
+                )
+              else
+                Container(
+                  height: 110,
+                  width: double.infinity,
+                  color: Colors.green.shade50,
+                  child: const Icon(
+                    Icons.home_work_rounded,
+                    size: 48,
+                    color: green,
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      data['title']?.toString() ?? 'Rental Listing',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text('${data['category'] ?? ''} • ${data['location'] ?? ''}'),
+                    const SizedBox(height: 8),
+                    Text(
+                      '₹${data['rent'] ?? 0} / ${data['rentPeriod'] ?? 'Mahina'}',
+                      style: const TextStyle(
+                        color: green,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        isThreeLine: true,
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ListingDetailPage(
-                id: id,
-                data: data,
-              ),
-            ),
-          );
-        },
       ),
     );
   }
 }
 
-// ADD A NEW RENTAL LISTING
+class ListingDetailPage extends StatelessWidget {
+  final String id;
+  final Map<String, dynamic> data;
+
+  const ListingDetailPage({
+    super.key,
+    required this.id,
+    required this.data,
+  });
+
+  Future<String?> askLocation(BuildContext context) async {
+    final controller = TextEditingController();
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Aap kis gaon se hain?'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Gaon / Location',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = controller.text.trim();
+              if (value.isNotEmpty) Navigator.pop(ctx, value);
+            },
+            child: const Text('Aage badhein'),
+          ),
+        ],
+      ),
+    );
+
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> requestBooking(BuildContext context) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    if (data['ownerId'] == user.uid) {
+      message(context, 'Aap apni listing book nahi kar sakte.');
+      return;
+    }
+
+    final location = await askLocation(context);
+    if (location == null || location.isEmpty) return;
+
+    try {
+      await db.collection('bookings').add({
+        'listingId': id,
+        'listingTitle': data['title'] ?? '',
+        'ownerId': data['ownerId'],
+        'ownerName': data['ownerName'] ?? '',
+        'renterId': user.uid,
+        'renterName': user.displayName ?? '',
+        'renterEmail': user.email ?? '',
+        'renterLocation': location,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (context.mounted) {
+        message(context, 'Booking request bhej di gayi.');
+      }
+    } catch (e) {
+      if (context.mounted) message(context, 'Booking error: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = data['imageUrl']?.toString() ?? '';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Listing Details')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (image.isNotEmpty)
+            Hero(
+              tag: 'listing_$id',
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.network(
+                  image,
+                  height: 230,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Text(
+            data['title']?.toString() ?? 'Rental Listing',
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          Text('Category: ${data['category'] ?? '-'}'),
+          Text('Location: ${data['location'] ?? '-'}'),
+          Text('Rent: ₹${data['rent'] ?? 0} / ${data['rentPeriod'] ?? ''}'),
+          const SizedBox(height: 14),
+          Text(data['description']?.toString() ?? ''),
+          const SizedBox(height: 25),
+          FilledButton.icon(
+            onPressed: () => requestBooking(context),
+            icon: const Icon(Icons.event_available),
+            label: const Text('Booking Request Bheje'),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class AddListingPage extends StatefulWidget {
   const AddListingPage({super.key});
@@ -508,78 +657,110 @@ class AddListingPage extends StatefulWidget {
 }
 
 class _AddListingPageState extends State<AddListingPage> {
-  final titleController = TextEditingController();
-  final descriptionController = TextEditingController();
-  final locationController = TextEditingController();
-  final rentController = TextEditingController();
+  final title = TextEditingController();
+  final description = TextEditingController();
+  final location = TextEditingController();
+  final rent = TextEditingController();
 
   String category = 'Makan';
-  String rentPeriod = 'Mahina';
+  String period = 'Mahina';
+
+  File? selectedImage;
   bool loading = false;
+  double uploadProgress = 0;
+
+  Future<void> choosePhoto() async {
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 75,
+      maxWidth: 1200,
+    );
+
+    if (picked != null && mounted) {
+      setState(() => selectedImage = File(picked.path));
+    }
+  }
+
+  Future<String?> uploadListingPhoto(String uid) async {
+    if (selectedImage == null) return null;
+
+    final ref = storage.ref(
+      'listings/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg',
+    );
+
+    final task = ref.putFile(
+      selectedImage!,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
+
+    task.snapshotEvents.listen((snapshot) {
+      if (mounted && snapshot.totalBytes > 0) {
+        setState(() {
+          uploadProgress =
+              snapshot.bytesTransferred / snapshot.totalBytes;
+        });
+      }
+    });
+
+    final result = await task;
+    return await result.ref.getDownloadURL();
+  }
 
   Future<void> saveListing() async {
-    final user = FirebaseAuth.instance.currentUser;
+    if (loading) return;
 
+    final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final title = titleController.text.trim();
-    final description = descriptionController.text.trim();
-    final location = locationController.text.trim();
-    final rent = num.tryParse(rentController.text.trim());
+    final t = title.text.trim();
+    final d = description.text.trim();
+    final l = location.text.trim();
+    final r = num.tryParse(rent.text.trim());
 
-    if (title.isEmpty ||
-        description.isEmpty ||
-        location.isEmpty ||
-        rent == null ||
-        rent <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sahi details bharo.')),
-      );
+    if (t.isEmpty || d.isEmpty || l.isEmpty || r == null || r <= 0) {
+      message(context, 'Sahi details bharo.');
       return;
     }
 
-    setState(() => loading = true);
+    setState(() {
+      loading = true;
+      uploadProgress = 0;
+    });
 
     try {
-      await FirebaseFirestore.instance.collection('listings').add({
-        'title': title,
-        'description': description,
-        'location': location,
-        'rent': rent,
-        'rentPeriod': rentPeriod,
+      final imageUrl = await uploadListingPhoto(user.uid);
+
+      await db.collection('listings').add({
+        'title': t,
+        'description': d,
+        'location': l,
+        'rent': r,
+        'rentPeriod': period,
         'category': category,
         'ownerId': user.uid,
         'ownerName': user.displayName ?? 'Owner',
+        'imageUrl': imageUrl ?? '',
         'available': true,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Listing publish ho gayi.')),
-      );
-
+      message(context, 'Listing publish ho gayi!');
       Navigator.pop(context);
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Listing save nahi hui: $e')),
-      );
+      if (mounted) message(context, 'Listing upload error: $e');
     }
 
-    if (mounted) {
-      setState(() => loading = false);
-    }
+    if (mounted) setState(() => loading = false);
   }
 
   @override
   void dispose() {
-    titleController.dispose();
-    descriptionController.dispose();
-    locationController.dispose();
-    rentController.dispose();
+    title.dispose();
+    description.dispose();
+    location.dispose();
+    rent.dispose();
     super.dispose();
   }
 
@@ -588,10 +769,44 @@ class _AddListingPageState extends State<AddListingPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Nayi Rental Listing')),
       body: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         children: [
+          GestureDetector(
+            onTap: loading ? null : choosePhoto,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              height: 190,
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: green.withValues(alpha: 0.3)),
+              ),
+              child: selectedImage == null
+                  ? const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo, size: 42, color: green),
+                        SizedBox(height: 8),
+                        Text('Saman ki Photo Chunein'),
+                      ],
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.file(
+                        selectedImage!,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+            ),
+          ),
+          if (loading && selectedImage != null) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(value: uploadProgress),
+            Text('${(uploadProgress * 100).round()}% Uploading'),
+          ],
+          const SizedBox(height: 18),
           TextField(
-            controller: titleController,
+            controller: title,
             decoration: const InputDecoration(
               labelText: 'Listing ka naam',
               hintText: 'Jaise: 2 kamre ka makan',
@@ -605,28 +820,18 @@ class _AddListingPageState extends State<AddListingPage> {
               labelText: 'Category',
               border: OutlineInputBorder(),
             ),
-            items: [
-              'Makan',
-              'Kamra',
-              'Dukaan',
-              'Gaadi',
-              'Kheti Upkaran',
-              'Jameen',
-            ].map((value) {
-              return DropdownMenuItem(
-                value: value,
-                child: Text(value),
-              );
+            items: categories.where((c) => c != 'Sabhi').map((c) {
+              return DropdownMenuItem(value: c, child: Text(c));
             }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => category = value);
-              }
-            },
+            onChanged: loading
+                ? null
+                : (v) {
+                    if (v != null) setState(() => category = v);
+                  },
           ),
           const SizedBox(height: 14),
           TextField(
-            controller: locationController,
+            controller: location,
             decoration: const InputDecoration(
               labelText: 'Gaon / jagah ka naam',
               border: OutlineInputBorder(),
@@ -634,7 +839,7 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 14),
           TextField(
-            controller: rentController,
+            controller: rent,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
               labelText: 'Kiraya (₹)',
@@ -643,26 +848,23 @@ class _AddListingPageState extends State<AddListingPage> {
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
-            value: rentPeriod,
+            value: period,
             decoration: const InputDecoration(
               labelText: 'Kiraye ki avadhi',
               border: OutlineInputBorder(),
             ),
-            items: ['Din', 'Hafte', 'Mahina', 'Saal'].map((value) {
-              return DropdownMenuItem(
-                value: value,
-                child: Text(value),
-              );
+            items: ['Din', 'Hafte', 'Mahina', 'Saal'].map((v) {
+              return DropdownMenuItem(value: v, child: Text(v));
             }).toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => rentPeriod = value);
-              }
-            },
+            onChanged: loading
+                ? null
+                : (v) {
+                    if (v != null) setState(() => period = v);
+                  },
           ),
           const SizedBox(height: 14),
           TextField(
-            controller: descriptionController,
+            controller: description,
             maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Puri jankari',
@@ -674,483 +876,10 @@ class _AddListingPageState extends State<AddListingPage> {
             onPressed: loading ? null : saveListing,
             icon: const Icon(Icons.publish),
             label: Text(
-              loading ? 'Saving...' : 'Listing Publish Karo',
+              loading ? 'Upload aur Save ho raha hai...' : 'Listing Publish Karo',
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// LISTING DETAILS AND BOOKING
-
-class ListingDetailPage extends StatelessWidget {
-  final String id;
-  final Map<String, dynamic> data;
-
-  const ListingDetailPage({
-    super.key,
-    required this.id,
-    required this.data,
-  });
-
-  Future<String?> askBookingLocation(BuildContext context) async {
-    final controller = TextEditingController();
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-    
-          title: const Text('Aap kis gaon se hain?'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'Gaon / location',
-              hintText: 'Apna gaon likhein',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final location = controller.text.trim();
-
-                if (location.isEmpty) return;
-
-                Navigator.pop(dialogContext, location);
-              },
-              child: const Text('Aage badhein'),
-            ),
-          ],
-        );
-      },
-    );
-
-    controller.dispose();
-    return result;
-  }
-
-  Future<void> requestBooking(BuildContext context) async {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) return;
-
-    if (data['ownerId'] == user.uid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Aap apni hi listing book nahi kar sakte.'),
-        ),
-      );
-      return;
-    }
-
-    final renterLocation = await askBookingLocation(context);
-
-    if (renterLocation == null || renterLocation.isEmpty) return;
-
-    try {
-      await FirebaseFirestore.instance.collection('bookings').add({
-        'listingId': id,
-        'listingTitle': data['title'] ?? '',
-        'ownerId': data['ownerId'],
-        'ownerName': data['ownerName'] ?? '',
-        'renterId': user.uid,
-        'renterName': user.displayName ?? '',
-        'renterEmail': user.email ?? '',
-        'renterLocation': renterLocation,
-        'status': 'pending',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Booking request bhej di gayi.')),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Booking error: $e')),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rent = data['rent'] ?? 0;
-    final period = data['rentPeriod'] ?? '';
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Listing Details')),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          Text(
-            data['title']?.toString() ?? 'Rental Listing',
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text('Category: ${data['category'] ?? '-'}'),
-          Text('Location: ${data['location'] ?? '-'}'),
-          Text('Rent: ₹$rent / $period'),
-          const SizedBox(height: 12),
-          Text(data['description']?.toString() ?? 'No description'),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: () => requestBooking(context),
-            icon: const Icon(Icons.event_available),
-            label: const Text('Booking Request Bheje'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// MY BOOKINGS
-
-class MyBookingsPage extends StatelessWidget {
-  const MyBookingsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return const Center(child: Text('Login zaroori hai.'));
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Meri Bookings')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('bookings')
-            .where('renterId', isEqualTo: user.uid)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final docs = snapshot.data!.docs;
-
-          if (docs.isEmpty) {
-            return const Center(
-              child: Text('Abhi koi booking nahi hai.'),
-            );
-          }
-
-          return ListView.builder(
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-              final booking = docs[index].data();
-
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_note),
-                  title: Text(
-                    booking['listingTitle']?.toString() ?? 'Rental',
-                  ),
-                  subtitle: Text(
-                    'Status: ${booking['status'] ?? 'pending'}\n'
-                    'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-// ADMIN DASHBOARD
-
-class AdminDashboardPage extends StatelessWidget {
-  const AdminDashboardPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('Login zaroori hai.')),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Admin Dashboard'),
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('listings')
-            .where('ownerId', isEqualTo: user.uid)
-            .snapshots(),
-        builder: (context, listingSnapshot) {
-          if (listingSnapshot.hasError) {
-            return Center(
-              child: Text('Listing error: ${listingSnapshot.error}'),
-            );
-          }
-
-          if (!listingSnapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          final listings = listingSnapshot.data!.docs;
-
-          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('bookings')
-                .where('ownerId', isEqualTo: user.uid)
-                .snapshots(),
-            builder: (context, bookingSnapshot) {
-              if (bookingSnapshot.hasError) {
-                return Center(
-                  child: Text('Booking error: ${bookingSnapshot.error}'),
-                );
-              }
-
-              if (!bookingSnapshot.hasData) {
-                return const Center(
-                  child: CircularProgressIndicator(),
-                );
-              }
-
-              final bookings = bookingSnapshot.data!.docs;
-
-              final pendingBookings = bookings.where(
-                (booking) =>
-                    booking.data()['status'] == 'pending',
-              ).length;
-
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.inventory,
-                        color: Colors.green,
-                      ),
-                      title: const Text('Meri Kul Listings'),
-                      trailing: Text(
-                        '${listings.length}',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.event_available,
-                        color: Colors.blue,
-                      ),
-                      title: const Text('Kul Bookings'),
-                      trailing: Text(
-                        '${bookings.length}',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.pending_actions,
-                        color: Colors.orange,
-                      ),
-                      title: const Text('Pending Bookings'),
-                      trailing: Text(
-                        '$pendingBookings',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Mere Saman Aur Unki Bookings',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ...listings.map((listing) {
-                    final data = listing.data();
-
-                    final itemBookings = bookings.where(
-                      (booking) =>
-                          booking.data()['listingId'] == listing.id,
-                    ).length;
-
-                    return Card(
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.home_work,
-                          color: Colors.green,
-                        ),
-                        title: Text(data['title'] ?? 'Saman'),
-                        subtitle: Text(
-                          'Listing Location: ${data['location'] ?? '-'}\n'
-                          'Kiraya: ₹${data['rent'] ?? 0}\n'
-                          'Kul Bookings: $itemBookings',
-                        ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.arrow_forward_ios),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => AdminListingBookingsPage(
-                                listingId: listing.id,
-                                listingTitle: data['title'] ?? 'Saman',
-                                ownerId: user.uid,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  }),
-                ],
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-// ADMIN - INDIVIDUAL LISTING BOOKINGS
-
-class AdminListingBookingsPage extends StatelessWidget {
-  final String listingId;
-  final String listingTitle;
-  final String ownerId;
-
-  const AdminListingBookingsPage({
-    super.key,
-    required this.listingId,
-    required this.listingTitle,
-    required this.ownerId,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(listingTitle),
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('bookings')
-            .where('ownerId', isEqualTo: ownerId)
-            .where('listingId', isEqualTo: listingId)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Text('Booking load error: ${snapshot.error}'),
-            );
-          }
-
-          if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          final bookings = snapshot.data!.docs;
-
-          if (bookings.isEmpty) {
-            return const Center(
-              child: Text('Is saman par abhi booking nahi aayi.'),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: bookings.length,
-            itemBuilder: (context, index) {
-              final data = bookings[index].data();
-
-              return Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.person,
-                    color: Colors.green,
-                  ),
-                  title: Text(
-                    data['renterName'] ?? 'Customer',
-                  ),
-                  subtitle: Text(
-                    'Email: ${data['renterEmail'] ?? '-'}\n'
-                    'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
-                    'Status: ${data['status'] ?? 'pending'}',
-                  ),
-                  isThreeLine: true,
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-// PROFILE
-
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(user?.displayName ?? 'User'),
-            Text(user?.email ?? ''),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await FirebaseAuth.instance.signOut();
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Logout'),
-            ),
-          ],
-        ),
       ),
     );
   }
