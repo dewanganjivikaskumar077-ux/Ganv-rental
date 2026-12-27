@@ -1,0 +1,25 @@
+
+workflows:
+  ganv-rental-android:
+    name: Ganv Rental Android APK
+    max_build_duration: 120
+
+    instance_type: mac_mini_m2
+
+    environment:
+      flutter: stable
+
+    scripts:
+      - name: Check Flutter
+        script: flutter --version
+
+      - name: Get dependencies
+        script: flutter pub get
+
+      - name: Build Android APK
+        script: flutter build apk --debug
+
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+      - flutter_drive.log
+      
