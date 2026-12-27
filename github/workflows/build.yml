@@ -1,0 +1,66 @@
+
+name: Ganv Rental Android Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Ganv Rental APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android project
+        run: |
+          flutter create --project-name ganv_rental --platforms=android .
+
+      - name: Install Firebase packages
+        run: |
+          flutter pub add firebase_core firebase_auth cloud_firestore intl
+
+      - name: Check Firebase configuration
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            echo "ERROR: google-services.json is missing."
+            echo "Add the Android Firebase configuration before building."
+            exit 1
+          fi
+
+      - name: Configure Google Services plugin
+        run: |
+          sed -i "/plugins {/a\\    id 'com.google.gms.google-services' version '4.4.4' apply false" android/settings.gradle
+          sed -i "/id 'com.android.application'/a\\    id 'com.google.gms.google-services'" android/app/build.gradle
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ganv-rental-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          
