@@ -25,14 +25,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preserve Firebase configuration
-        run: |
-          if [ ! -f android/app/google-services.json ]; then
-            echo "Firebase configuration missing!"
-            exit 1
-          fi
-          cp android/app/google-services.json /tmp/google-services.json
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -41,60 +33,75 @@ jobs:
 
       - name: Create Android project
         run: |
-          flutter create --org in.ganvrental --project-name ganvrental --platforms=android .
+          flutter create --org in.ganvrental --project-name ganvrental --platforms=android --no-pub .
 
       - name: Restore Firebase configuration
         run: |
           mkdir -p android/app
-          cp /tmp/google-services.json android/app/google-services.json
+          cp "google-services (1).json" android/app/google-services.json
 
       - name: Configure Google Services
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          settings = Path("android/settings.gradle")
-          app = Path("android/app/build.gradle")
+          settings = next(
+              (p for p in [
+                  Path("android/settings.gradle"),
+                  Path("android/settings.gradle.kts")
+              ] if p.exists()), None
+          )
+
+          app = next(
+              (p for p in [
+                  Path("android/app/build.gradle"),
+                  Path("android/app/build.gradle.kts")
+              ] if p.exists()), None
+          )
+
+          if not settings or not app:
+              raise SystemExit("Android Gradle files not found")
 
           s = settings.read_text()
           a = app.read_text()
 
-          if "com.google.gms.google-services" not in s:
+          plugin = "com.google.gms.google-services"
+
+          if plugin not in s:
               lines = s.splitlines()
               index = next(
                   (i for i, line in enumerate(lines)
-                   if "com.android.application" in line),
-                  None
+                   if "com.android.application" in line), None
               )
               if index is None:
-                  raise SystemExit("Android plugin not found in settings.gradle")
-              lines.insert(
-                  index + 1,
-                  '    id "com.google.gms.google-services" version "4.4.4" apply false'
-              )
+                  raise SystemExit("Android plugin missing in settings")
+              if ".kts" in settings.name:
+                  lines.insert(index + 1,
+                      '    id("com.google.gms.google-services") version "4.4.4" apply false')
+              else:
+                  lines.insert(index + 1,
+                      '    id "com.google.gms.google-services" version "4.4.4" apply false')
               settings.write_text("\n".join(lines) + "\n")
 
-          if "com.google.gms.google-services" not in a:
+          if plugin not in a:
               lines = a.splitlines()
               index = next(
                   (i for i, line in enumerate(lines)
-                   if "com.android.application" in line),
-                  None
+                   if "com.android.application" in line), None
               )
               if index is None:
-                  raise SystemExit("Android application plugin not found")
-              lines.insert(
-                  index + 1,
-                  '    id "com.google.gms.google-services"'
-              )
+                  raise SystemExit("Android application plugin missing")
+              if ".kts" in app.name:
+                  lines.insert(index + 1,
+                      '    id("com.google.gms.google-services")')
+              else:
+                  lines.insert(index + 1,
+                      '    id "com.google.gms.google-services"')
               app.write_text("\n".join(lines) + "\n")
           PY
 
       - name: Install dependencies
-        run: |
-          flutter pub add firebase_core firebase_auth cloud_firestore
-          flutter pub add intl
-          flutter pub get
+        run: flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
