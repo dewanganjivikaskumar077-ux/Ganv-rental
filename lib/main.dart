@@ -79,7 +79,8 @@ class _LoginPageState extends State<LoginPage> {
     final password = passwordController.text.trim();
     final name = nameController.text.trim();
 
-    if (email.isEmpty || password.isEmpty ||
+    if (email.isEmpty ||
+        password.isEmpty ||
         (isRegister && name.isEmpty)) {
       showMessage('Sabhi zaroori details bharo.');
       return;
@@ -118,12 +119,14 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
     } on FirebaseAuthException catch (e) {
-      showMessage(e.message ?? 'Authentication error.');
+      if (mounted) showMessage(e.message ?? 'Authentication error.');
     } catch (e) {
-      showMessage('Error: $e');
+      if (mounted) showMessage('Error: $e');
     }
 
-    if (mounted) setState(() => loading = false);
+    if (mounted) {
+      setState(() => loading = false);
+    }
   }
 
   void showMessage(String message) {
@@ -151,8 +154,11 @@ class _LoginPageState extends State<LoginPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.home_work_rounded,
-                    size: 76, color: Colors.green),
+                const Icon(
+                  Icons.home_work_rounded,
+                  size: 76,
+                  color: Colors.green,
+                ),
                 const SizedBox(height: 12),
                 const Text(
                   'Ganv Rental',
@@ -342,6 +348,7 @@ class _ListingsPageState extends State<ListingsPage> {
             itemCount: categories.length,
             itemBuilder: (context, index) {
               final category = categories[index];
+
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: ChoiceChip(
@@ -377,7 +384,8 @@ class _ListingsPageState extends State<ListingsPage> {
               final filtered = docs.where((doc) {
                 final data = doc.data();
                 final category = data['category'] ?? '';
-                final title = (data['title'] ?? '').toString().toLowerCase();
+                final title =
+                    (data['title'] ?? '').toString().toLowerCase();
                 final location =
                     (data['location'] ?? '').toString().toLowerCase();
 
@@ -388,14 +396,16 @@ class _ListingsPageState extends State<ListingsPage> {
                     title.contains(searchText) ||
                     location.contains(searchText);
 
-                return categoryMatch && searchMatch &&
+                return categoryMatch &&
+                    searchMatch &&
                     data['available'] != false;
               }).toList();
 
               if (filtered.isEmpty) {
                 return const Center(
                   child: Text(
-                    'Abhi koi listing nahi mili.\nAap pehli listing jod sakte hain.',
+                    'Abhi koi listing nahi mili.\n'
+                    'Aap pehli listing jod sakte hain.',
                     textAlign: TextAlign.center,
                   ),
                 );
@@ -406,6 +416,7 @@ class _ListingsPageState extends State<ListingsPage> {
                 itemCount: filtered.length,
                 itemBuilder: (context, index) {
                   final doc = filtered[index];
+
                   return ListingCard(
                     id: doc.id,
                     data: doc.data(),
@@ -537,12 +548,16 @@ class _AddListingPageState extends State<AddListingPage> {
 
       Navigator.pop(context);
     } catch (e) {
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Listing save nahi hui: $e')),
       );
     }
 
-    if (mounted) setState(() => loading = false);
+    if (mounted) {
+      setState(() => loading = false);
+    }
   }
 
   @override
@@ -590,7 +605,9 @@ class _AddListingPageState extends State<AddListingPage> {
               );
             }).toList(),
             onChanged: (value) {
-              if (value != null) setState(() => category = value);
+              if (value != null) {
+                setState(() => category = value);
+              }
             },
           ),
           const SizedBox(height: 14),
@@ -624,7 +641,9 @@ class _AddListingPageState extends State<AddListingPage> {
               );
             }).toList(),
             onChanged: (value) {
-              if (value != null) setState(() => rentPeriod = value);
+              if (value != null) {
+                setState(() => rentPeriod = value);
+              }
             },
           ),
           const SizedBox(height: 14),
@@ -640,7 +659,9 @@ class _AddListingPageState extends State<AddListingPage> {
           FilledButton.icon(
             onPressed: loading ? null : saveListing,
             icon: const Icon(Icons.publish),
-            label: Text(loading ? 'Saving...' : 'Listing Publish Karo'),
+            label: Text(
+              loading ? 'Saving...' : 'Listing Publish Karo',
+            ),
           ),
         ],
       ),
@@ -680,15 +701,4 @@ class ListingDetailPage extends StatelessWidget {
         'listingTitle': data['title'] ?? '',
         'ownerId': data['ownerId'],
         'renterId': user.uid,
-        'renterEmail': user.email ?? '',
-        'status': 'pending',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Booking request bhej di gayi.')),
-      );
-    } catch (e) {
-      if (!context.mount
+        'renterEmail': user.email ??
