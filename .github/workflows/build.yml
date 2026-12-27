@@ -25,6 +25,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Preserve Firebase configuration
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            echo "Firebase configuration missing!"
+            exit 1
+          fi
+          cp android/app/google-services.json /tmp/google-services.json
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -33,27 +41,60 @@ jobs:
 
       - name: Create Android project
         run: |
-          flutter create --project-name ganv_rental --platforms=android .
+          flutter create --org in.ganvrental --project-name ganvrental --platforms=android .
 
-      - name: Install Firebase packages
+      - name: Restore Firebase configuration
         run: |
-          flutter pub add firebase_core firebase_auth cloud_firestore intl
+          mkdir -p android/app
+          cp /tmp/google-services.json android/app/google-services.json
 
-      - name: Check Firebase configuration
+      - name: Configure Google Services
         run: |
-          if [ ! -f android/app/google-services.json ]; then
-            echo "ERROR: google-services.json is missing."
-            echo "Add the Android Firebase configuration before building."
-            exit 1
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
 
-      - name: Configure Google Services plugin
+          settings = Path("android/settings.gradle")
+          app = Path("android/app/build.gradle")
+
+          s = settings.read_text()
+          a = app.read_text()
+
+          if "com.google.gms.google-services" not in s:
+              lines = s.splitlines()
+              index = next(
+                  (i for i, line in enumerate(lines)
+                   if "com.android.application" in line),
+                  None
+              )
+              if index is None:
+                  raise SystemExit("Android plugin not found in settings.gradle")
+              lines.insert(
+                  index + 1,
+                  '    id "com.google.gms.google-services" version "4.4.4" apply false'
+              )
+              settings.write_text("\n".join(lines) + "\n")
+
+          if "com.google.gms.google-services" not in a:
+              lines = a.splitlines()
+              index = next(
+                  (i for i, line in enumerate(lines)
+                   if "com.android.application" in line),
+                  None
+              )
+              if index is None:
+                  raise SystemExit("Android application plugin not found")
+              lines.insert(
+                  index + 1,
+                  '    id "com.google.gms.google-services"'
+              )
+              app.write_text("\n".join(lines) + "\n")
+          PY
+
+      - name: Install dependencies
         run: |
-          sed -i "/plugins {/a\\    id 'com.google.gms.google-services' version '4.4.4' apply false" android/settings.gradle
-          sed -i "/id 'com.android.application'/a\\    id 'com.google.gms.google-services'" android/app/build.gradle
-
-      - name: Get dependencies
-        run: flutter pub get
+          flutter pub add firebase_core firebase_auth cloud_firestore
+          flutter pub add intl
+          flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
