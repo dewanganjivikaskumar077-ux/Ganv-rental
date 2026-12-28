@@ -299,3 +299,124 @@ class _AddListingPageState extends State<AddListingPage> {
     );
   }
 }
+
+class ProfilePhotoPicker extends StatefulWidget {
+  const ProfilePhotoPicker({super.key});
+
+  @override
+  State<ProfilePhotoPicker> createState() =>
+      _ProfilePhotoPickerState();
+}
+
+class _ProfilePhotoPickerState
+    extends State<ProfilePhotoPicker> {
+  File? selectedImage;
+  bool loading = false;
+  String? photoUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    photoUrl =
+        FirebaseAuth.instance.currentUser?.photoURL;
+  }
+
+  Future<void> choosePhoto() async {
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 75,
+      maxWidth: 1000,
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        selectedImage = File(picked.path);
+      });
+    }
+  }
+
+  Future<void> uploadPhoto() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null || selectedImage == null) {
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      final ref = storage.ref(
+        'profiles/${user.uid}/profile.jpg',
+      );
+
+      await ref.putFile(
+        selectedImage!,
+        SettableMetadata(
+          contentType: 'image/jpeg',
+        ),
+      );
+
+      final url = await ref.getDownloadURL();
+
+      await user.updatePhotoURL(url);
+
+      await db.collection('users').doc(user.uid).set({
+        'photoUrl': url,
+      }, SetOptions(merge: true));
+
+      if (!mounted) return;
+
+      setState(() {
+        photoUrl = url;
+        selectedImage = null;
+      });
+
+      msg(context, 'Profile photo update ho gayi');
+    } catch (e) {
+      if (mounted) {
+        msg(context, 'Upload error: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 55,
+          backgroundImage: selectedImage != null
+              ? FileImage(selectedImage!)
+              : photoUrl != null
+                  ? NetworkImage(photoUrl!)
+                  : null,
+          child: selectedImage == null &&
+                  photoUrl == null
+              ? const Icon(Icons.person, size: 55)
+              : null,
+        ),
+
+        const SizedBox(height: 12),
+
+        ElevatedButton(
+          onPressed: loading ? null : choosePhoto,
+          child: const Text('Profile Photo Chune'),
+        ),
+
+        ElevatedButton(
+          onPressed:
+              loading || selectedImage == null
+                  ? null
+                  : uploadPhoto,
+          child: loading
+              ? const CircularProgressIndicator()
+              : const Text('Photo Upload Karo'),
+        ),
+      ],
+    );
+  }
+}
