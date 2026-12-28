@@ -21,19 +21,16 @@ final picker = ImagePicker();
 const green = Color(0xFF16834A);
 const bg = Color(0xFFF5F8F5);
 
-void message(BuildContext context, String text) {
+void msg(BuildContext context, String value) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(text),
+      content: Text(value),
       behavior: SnackBarBehavior.floating,
     ),
   );
 }
 
-Future<String?> uploadImage({
-  required String folder,
-  required String uid,
-}) async {
+Future<String?> pickAndUpload(String folder, String uid) async {
   final picked = await picker.pickImage(
     source: ImageSource.gallery,
     imageQuality: 75,
@@ -42,15 +39,16 @@ Future<String?> uploadImage({
 
   if (picked == null) return null;
 
-  final file = File(picked.path);
-  final ref = storage.ref('$folder/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg');
+  final ref = storage.ref(
+    '$folder/$uid/${DateTime.now().millisecondsSinceEpoch}.jpg',
+  );
 
   final task = await ref.putFile(
-    file,
+    File(picked.path),
     SettableMetadata(contentType: 'image/jpeg'),
   );
 
-  return await task.ref.getDownloadURL();
+  return task.ref.getDownloadURL();
 }
 
 class GanvRentalApp extends StatelessWidget {
@@ -68,12 +66,6 @@ class GanvRentalApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,
-          centerTitle: false,
-        ),
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-          },
         ),
       ),
       home: const AuthGate(),
@@ -94,14 +86,15 @@ class AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-
-        if (snapshot.data == null) return const LoginPage();
-
-        return const HomePage();
+        return snapshot.data == null
+            ? const LoginPage()
+            : const HomePage();
       },
     );
   }
 }
+
+// LOGIN AND REGISTER
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -111,9 +104,9 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
-  final name = TextEditingController();
 
   bool register = false;
   bool loading = false;
@@ -121,17 +114,12 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> submit() async {
     if (loading) return;
 
+    final n = name.text.trim();
     final e = email.text.trim();
     final p = password.text.trim();
-    final n = name.text.trim();
 
-    if (e.isEmpty || p.isEmpty || (register && n.isEmpty)) {
-      message(context, 'Sabhi zaroori details bharo.');
-      return;
-    }
-
-    if (p.length < 6) {
-      message(context, 'Password kam se kam 6 characters ka hona chahiye.');
+    if (e.isEmpty || p.length < 6 || (register && n.isEmpty)) {
+      msg(context, 'Sahi details bharo. Password minimum 6 characters.');
       return;
     }
 
@@ -140,13 +128,17 @@ class _LoginPageState extends State<LoginPage> {
     try {
       if (register) {
         final result = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(email: e, password: p);
+            .createUserWithEmailAndPassword(
+          email: e,
+          password: p,
+        );
 
         await result.user!.updateDisplayName(n);
 
         await db.collection('users').doc(result.user!.uid).set({
           'name': n,
           'email': e,
+          'photoUrl': '',
           'role': 'user',
           'createdAt': FieldValue.serverTimestamp(),
         });
@@ -156,8 +148,10 @@ class _LoginPageState extends State<LoginPage> {
           password: p,
         );
       }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) msg(context, e.message ?? 'Authentication error');
     } catch (e) {
-      if (mounted) message(context, 'Login/Register error: $e');
+      if (mounted) msg(context, 'Error: $e');
     }
 
     if (mounted) setState(() => loading = false);
@@ -165,9 +159,9 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
+    name.dispose();
     email.dispose();
     password.dispose();
-    name.dispose();
     super.dispose();
   }
 
@@ -177,70 +171,73 @@ class _LoginPageState extends State<LoginPage> {
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.home_work_rounded, size: 75, color: green),
-                const SizedBox(height: 12),
-                const Text(
-                  'Ganv Rental',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(
+                Icons.home_work_rounded,
+                color: green,
+                size: 75,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Ganv Rental',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
                 ),
-                const Text(
-                  'Gaon mein kiraye ki suvidha',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 30),
-                if (register)
-                  TextField(
-                    controller: name,
-                    decoration: const InputDecoration(
-                      labelText: 'Poora naam',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                if (register) const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 25),
+              if (register) ...[
                 TextField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
+                  controller: name,
                   decoration: const InputDecoration(
-                    labelText: 'Email',
+                    labelText: 'Poora naam',
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: password,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Password',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: loading ? null : submit,
-                  child: loading
-                      ? const CircularProgressIndicator()
-                      : Text(register ? 'Account banao' : 'Login'),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => register = !register),
-                  child: Text(
-                    register ? 'Login par jao' : 'Naya account banao',
-                  ),
-                ),
               ],
-            ),
+              TextField(
+                controller: email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: loading ? null : submit,
+                child: loading
+                    ? const CircularProgressIndicator()
+                    : Text(register ? 'Account banao' : 'Login'),
+              ),
+              TextButton(
+                onPressed: () => setState(() => register = !register),
+                child: Text(
+                  register ? 'Login par jao' : 'Naya account banao',
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 }
+
+// HOME
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -268,8 +265,8 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Dashboard',
             icon: const Icon(Icons.dashboard_rounded),
+            tooltip: 'Dashboard',
             onPressed: () {
               Navigator.push(
                 context,
@@ -280,8 +277,8 @@ class _HomePageState extends State<HomePage> {
             },
           ),
           IconButton(
-            tooltip: 'Nayi Listing',
             icon: const Icon(Icons.add_circle_outline),
+            tooltip: 'Nayi Listing',
             onPressed: () {
               Navigator.push(
                 context,
@@ -302,7 +299,9 @@ class _HomePageState extends State<HomePage> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selected,
-        onDestinationSelected: (i) => setState(() => selected = i),
+        onDestinationSelected: (i) {
+          setState(() => selected = i);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -323,6 +322,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 }
+
+// CATEGORIES AND LISTINGS
 
 const categories = [
   'Sabhi',
@@ -353,14 +354,16 @@ class _ListingsPageState extends State<ListingsPage> {
           Padding(
             padding: const EdgeInsets.all(14),
             child: TextField(
-              onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
+              onChanged: (v) {
+                setState(() => search = v.trim().toLowerCase());
+              },
               decoration: InputDecoration(
                 hintText: 'Saman ya gaon search karein...',
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: Colors.white,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(15),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -382,7 +385,6 @@ class _ListingsPageState extends State<ListingsPage> {
                 if (snapshot.hasError) {
                   return Center(child: Text('Error: ${snapshot.error}'));
                 }
-
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -394,7 +396,8 @@ class _ListingsPageState extends State<ListingsPage> {
                     final filtered = docs.where((doc) {
                       final d = doc.data();
                       final title = (d['title'] ?? '').toString().toLowerCase();
-                      final location = (d['location'] ?? '').toString().toLowerCase();
+                      final location =
+                          (d['location'] ?? '').toString().toLowerCase();
                       final cat = (d['category'] ?? '').toString();
 
                       final categoryMatch =
@@ -411,9 +414,7 @@ class _ListingsPageState extends State<ListingsPage> {
                     }).toList();
 
                     if (filtered.isEmpty) {
-                      return const Center(
-                        child: Text('Koi saman nahi mila.'),
-                      );
+                      return const Center(child: Text('Koi saman nahi mila.'));
                     }
 
                     return ListView.builder(
@@ -452,80 +453,76 @@ class ListingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final image = data['imageUrl']?.toString() ?? '';
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        color: Colors.white,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ListingDetailPage(id: id, data: data),
-              ),
-            );
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (image.isNotEmpty)
-                Hero(
-                  tag: 'listing_$id',
-                  child: Image.network(
-                    image,
-                    height: 185,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        const SizedBox(height: 100, child: Icon(Icons.image)),
-                  ),
-                )
-              else
-                Container(
-                  height: 110,
+    return Card(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.only(bottom: 14),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ListingDetailPage(id: id, data: data),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (image.isNotEmpty)
+              Hero(
+                tag: 'listing_$id',
+                child: Image.network(
+                  image,
+                  height: 185,
                   width: double.infinity,
-                  color: Colors.green.shade50,
-                  child: const Icon(
-                    Icons.home_work_rounded,
-                    size: 48,
-                    color: green,
-                  ),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const SizedBox(height: 100, child: Icon(Icons.image)),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      data['title']?.toString() ?? 'Rental Listing',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('${data['category'] ?? ''} • ${data['location'] ?? ''}'),
-                    const SizedBox(height: 8),
-                    Text(
-                      '₹${data['rent'] ?? 0} / ${data['rentPeriod'] ?? 'Mahina'}',
-                      style: const TextStyle(
-                        color: green,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
-                    ),
-                  ],
+              )
+            else
+              Container(
+                height: 110,
+                color: Colors.green.shade50,
+                child: const Center(
+                  child: Icon(Icons.home_work, size: 48, color: green),
                 ),
               ),
-            ],
-          ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    data['title']?.toString() ?? 'Rental Listing',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('${data['category'] ?? ''} • ${data['location'] ?? ''}'),
+                  const SizedBox(height: 8),
+                  Text(
+                    '₹${data['rent'] ?? 0} / ${data['rentPeriod'] ?? 'Mahina'}',
+                    style: const TextStyle(
+                      color: green,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
+
+// LISTING DETAILS AND BOOKING REQUEST
 
 class ListingDetailPage extends StatelessWidget {
   final String id;
@@ -537,15 +534,23 @@ class ListingDetailPage extends StatelessWidget {
     required this.data,
   });
 
-  Future<String?> askLocation(BuildContext context) async {
-    final controller = TextEditingController();
+  Future<void> requestBooking(BuildContext context) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
 
-    final result = await showDialog<String>(
+    if (data['ownerId'] == user.uid) {
+      msg(context, 'Aap apni listing book nahi kar sakte.');
+      return;
+    }
+
+    final locationController = TextEditingController();
+
+    final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Aap kis gaon se hain?'),
         content: TextField(
-          controller: controller,
+          controller: locationController,
           decoration: const InputDecoration(
             labelText: 'Gaon / Location',
             border: OutlineInputBorder(),
@@ -558,7 +563,7 @@ class ListingDetailPage extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              final value = controller.text.trim();
+              final value = locationController.text.trim();
               if (value.isNotEmpty) Navigator.pop(ctx, value);
             },
             child: const Text('Aage badhein'),
@@ -567,20 +572,8 @@ class ListingDetailPage extends StatelessWidget {
       ),
     );
 
-    controller.dispose();
-    return result;
-  }
+    locationController.dispose();
 
-  Future<void> requestBooking(BuildContext context) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    if (data['ownerId'] == user.uid) {
-      message(context, 'Aap apni listing book nahi kar sakte.');
-      return;
-    }
-
-    final location = await askLocation(context);
     if (location == null || location.isEmpty) return;
 
     try {
@@ -597,11 +590,9 @@ class ListingDetailPage extends StatelessWidget {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      if (context.mounted) {
-        message(context, 'Booking request bhej di gayi.');
-      }
+      if (context.mounted) msg(context, 'Booking request bhej di gayi.');
     } catch (e) {
-      if (context.mounted) message(context, 'Booking error: $e');
+      if (context.mounted) msg(context, 'Booking error: $e');
     }
   }
 
@@ -629,7 +620,10 @@ class ListingDetailPage extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             data['title']?.toString() ?? 'Rental Listing',
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 12),
           Text('Category: ${data['category'] ?? '-'}'),
@@ -649,6 +643,8 @@ class ListingDetailPage extends StatelessWidget {
   }
 }
 
+// ADD NEW LISTING
+
 class AddListingPage extends StatefulWidget {
   const AddListingPage({super.key});
 
@@ -667,7 +663,7 @@ class _AddListingPageState extends State<AddListingPage> {
 
   File? selectedImage;
   bool loading = false;
-  double uploadProgress = 0;
+  double progress = 0;
 
   Future<void> choosePhoto() async {
     final picked = await picker.pickImage(
@@ -681,7 +677,7 @@ class _AddListingPageState extends State<AddListingPage> {
     }
   }
 
-  Future<String?> uploadListingPhoto(String uid) async {
+  Future<String?> uploadPhoto(String uid) async {
     if (selectedImage == null) return null;
 
     final ref = storage.ref(
@@ -696,14 +692,13 @@ class _AddListingPageState extends State<AddListingPage> {
     task.snapshotEvents.listen((snapshot) {
       if (mounted && snapshot.totalBytes > 0) {
         setState(() {
-          uploadProgress =
-              snapshot.bytesTransferred / snapshot.totalBytes;
+          progress = snapshot.bytesTransferred / snapshot.totalBytes;
         });
       }
     });
 
     final result = await task;
-    return await result.ref.getDownloadURL();
+    return result.ref.getDownloadURL();
   }
 
   Future<void> saveListing() async {
@@ -715,44 +710,56 @@ class _AddListingPageState extends State<AddListingPage> {
     final t = title.text.trim();
     final d = description.text.trim();
     final l = location.text.trim();
-    final r = num.tryParse(rent.text.trim());
+    final r = num.tryParse(price.text.trim());
 
     if (t.isEmpty || d.isEmpty || l.isEmpty || r == null || r <= 0) {
-      message(context, 'Sahi details bharo.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sabhi details sahi se bharo')),
+      );
       return;
     }
 
-    setState(() {
-      loading = true;
-      uploadProgress = 0;
-    });
+    if (selectedImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saman ki photo upload karo')),
+      );
+      return;
+    }
+
+    setState(() => loading = true);
 
     try {
-      final imageUrl = await uploadListingPhoto(user.uid);
+      final imageUrl = await uploadImage();
 
-      await db.collection('listings').add({
+      await FirebaseFirestore.instance.collection('listings').add({
         'title': t,
         'description': d,
         'location': l,
-        'rent': r,
-        'rentPeriod': period,
+        'price': r,
         'category': category,
+        'imageUrl': imageUrl,
         'ownerId': user.uid,
-        'ownerName': user.displayName ?? 'Owner',
-        'imageUrl': imageUrl ?? '',
+        'ownerName': user.displayName ?? user.email ?? 'User',
         'available': true,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
       if (!mounted) return;
 
-      message(context, 'Listing publish ho gayi!');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Listing successfully publish ho gayi')),
+      );
+
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) message(context, 'Listing upload error: $e');
-    }
+      if (!mounted) return;
 
-    if (mounted) setState(() => loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   @override
@@ -760,126 +767,114 @@ class _AddListingPageState extends State<AddListingPage> {
     title.dispose();
     description.dispose();
     location.dispose();
-    rent.dispose();
+    price.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nayi Rental Listing')),
-      body: ListView(
+      appBar: AppBar(title: const Text('Saman Rent Par Dalo')),
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        children: [
-          GestureDetector(
-            onTap: loading ? null : choosePhoto,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              height: 190,
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: green.withValues(alpha: 0.3)),
-              ),
-              child: selectedImage == null
-                  ? const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_a_photo, size: 42, color: green),
-                        SizedBox(height: 8),
-                        Text('Saman ki Photo Chunein'),
-                      ],
-                    )
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: Image.file(
-                        selectedImage!,
-                        fit: BoxFit.cover,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              onTap: pickImage,
+              child: Container(
+                height: 190,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey),
+                ),
+                child: selectedImage == null
+                    ? const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add_a_photo, size: 45),
+                          SizedBox(height: 8),
+                          Text('Saman ki photo upload karo'),
+                        ],
+                      )
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.file(
+                          selectedImage!,
+                          fit: BoxFit.cover,
+                        ),
                       ),
-                    ),
+              ),
             ),
-          ),
-          if (loading && selectedImage != null) ...[
-            const SizedBox(height: 10),
-            LinearProgressIndicator(value: uploadProgress),
-            Text('${(uploadProgress * 100).round()}% Uploading'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: title,
+              decoration: const InputDecoration(
+                labelText: 'Saman ka naam',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: description,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Description',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: location,
+              decoration: const InputDecoration(
+                labelText: 'Location / Gaon',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Kiraya (₹ per day)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: category,
+              decoration: const InputDecoration(
+                labelText: 'Category',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                'Agriculture',
+                'Vehicle',
+                'Tools',
+                'Electronics',
+                'Other',
+              ].map((item) {
+                return DropdownMenuItem(
+                  value: item,
+                  child: Text(item),
+                );
+              }).toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => category = value);
+                }
+              },
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: loading ? null : saveListing,
+              child: loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Listing Publish Karo'),
+            ),
           ],
-          const SizedBox(height: 18),
-          TextField(
-            controller: title,
-            decoration: const InputDecoration(
-              labelText: 'Listing ka naam',
-              hintText: 'Jaise: 2 kamre ka makan',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            value: category,
-            decoration: const InputDecoration(
-              labelText: 'Category',
-              border: OutlineInputBorder(),
-            ),
-            items: categories.where((c) => c != 'Sabhi').map((c) {
-              return DropdownMenuItem(value: c, child: Text(c));
-            }).toList(),
-            onChanged: loading
-                ? null
-                : (v) {
-                    if (v != null) setState(() => category = v);
-                  },
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: location,
-            decoration: const InputDecoration(
-              labelText: 'Gaon / jagah ka naam',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: rent,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Kiraya (₹)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            value: period,
-            decoration: const InputDecoration(
-              labelText: 'Kiraye ki avadhi',
-              border: OutlineInputBorder(),
-            ),
-            items: ['Din', 'Hafte', 'Mahina', 'Saal'].map((v) {
-              return DropdownMenuItem(value: v, child: Text(v));
-            }).toList(),
-            onChanged: loading
-                ? null
-                : (v) {
-                    if (v != null) setState(() => period = v);
-                  },
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: description,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Puri jankari',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 22),
-          FilledButton.icon(
-            onPressed: loading ? null : saveListing,
-            icon: const Icon(Icons.publish),
-            label: Text(
-              loading ? 'Upload aur Save ho raha hai...' : 'Listing Publish Karo',
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
