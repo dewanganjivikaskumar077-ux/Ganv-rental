@@ -580,6 +580,7 @@ class _AddListingPageState extends State<AddListingPage> {
         'category': category,
         'ownerId': user.uid,
         'ownerName': user.displayName ?? 'Owner',
+                'photoUrl': photoUrl,
         'available': true,
         'createdAt': FieldValue.serverTimestamp(),
       });
