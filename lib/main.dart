@@ -1329,9 +1329,9 @@ class AdminListingBookingsPage extends StatelessWidget {
                     'Email: ${data['renterEmail'] ?? '-'}\n'
                     'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
                     'Status: ${bookingStatusLabel(data['status'])}',
-                  ),
-               ),
-               ),
+                   ),
+                ),
+              );
             },
           );
         },
