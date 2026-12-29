@@ -701,6 +701,25 @@ class _AddListingPageState extends State<AddListingPage> {
             ),
           ),
           const SizedBox(height: 22),
+                    if (selectedImage != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                File(selectedImage!.path),
+                height: 190,
+                fit: BoxFit.cover,
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: loading ? null : pickListingImage,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text(
+              selectedImage == null
+                  ? 'Saman ki photo chune'
+                  : 'Dusri photo chune',
+            ),
+          ),
+          const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: loading ? null : saveListing,
             icon: const Icon(Icons.publish),
