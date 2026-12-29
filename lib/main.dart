@@ -291,6 +291,11 @@ final pages = const [
             label: 'Bookings',
           ),
           NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Dashboard',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
             label: 'Profile',
           ),
