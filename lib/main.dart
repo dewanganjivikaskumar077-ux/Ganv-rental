@@ -1082,7 +1082,6 @@ final bookingSnapshot = await FirebaseFirestore.instance
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('listings')
             .where('ownerId', isEqualTo: user.uid)
