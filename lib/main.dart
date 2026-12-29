@@ -465,11 +465,25 @@ class ListingCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),
-        leading: CircleAvatar(
-          radius: 27,
-          backgroundColor: Colors.green.shade50,
-          child: const Icon(Icons.home_work, color: Colors.green),
-        ),
+                leading: (data['photoUrl'] != null &&
+                data['photoUrl'].toString().isNotEmpty)
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  data['photoUrl'].toString(),
+                  width: 65,
+                  height: 65,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    return const Icon(Icons.home_work, color: Colors.green);
+                  },
+                ),
+              )
+            : CircleAvatar(
+                radius: 27,
+                backgroundColor: Colors.green.shade50,
+                child: const Icon(Icons.home_work, color: Colors.green),
+              ),
         title: Text(
           data['title'] ?? 'Rental listing',
           style: const TextStyle(fontWeight: FontWeight.bold),
