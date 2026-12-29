@@ -564,6 +564,13 @@ class _AddListingPageState extends State<AddListingPage> {
     setState(() => loading = true);
 
     try {
+            String photoUrl = '';
+
+      if (selectedImage != null) {
+        photoUrl = await CloudinaryUploadService.uploadListingPhoto(
+          selectedImage!,
+        );
+      }
       await FirebaseFirestore.instance.collection('listings').add({
         'title': title,
         'description': description,
