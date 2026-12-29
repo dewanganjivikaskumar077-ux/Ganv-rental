@@ -1076,9 +1076,9 @@ final bookingSnapshot = await FirebaseFirestore.instance
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('Login zaroori hai.')),
-      );
+  return const Center(
+    child: Text('Login zaroori hai.'),
+  );
     }
 
     return Scaffold(
