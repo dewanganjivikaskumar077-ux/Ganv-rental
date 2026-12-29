@@ -510,6 +510,27 @@ class AddListingPage extends StatefulWidget {
 }
 
 class _AddListingPageState extends State<AddListingPage> {
+    XFile? selectedImage;
+  final ImagePicker imagePicker = ImagePicker();
+
+  Future<void> pickListingImage() async {
+    try {
+      final image = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1600,
+      );
+
+      if (image != null && mounted) {
+        setState(() => selectedImage = image);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Photo select nahi hui: $e')),
+      );
+    }
+  }
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final locationController = TextEditingController();
