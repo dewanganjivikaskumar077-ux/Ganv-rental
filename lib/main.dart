@@ -1209,32 +1209,158 @@ class AdminListingBookingsPage extends StatelessWidget {
 
 // PROFILE
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  XFile? selectedImage;
+  bool uploading = false;
+
+  Future<void> pickProfilePhoto() async {
+    final picker = ImagePicker();
+
+    final image = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 1200,
+    );
+
+    if (image != null && mounted) {
+      setState(() => selectedImage = image);
+    }
+  }
+
+  Future<void> uploadProfilePhoto() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null || selectedImage == null) return;
+
+    setState(() => uploading = true);
+
+    try {
+      final url =
+          await CloudinaryUploadService.uploadListingPhoto(
+        selectedImage!,
+      );
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .set({
+        'profilePhotoUrl': url,
+      }, SetOptions(merge: true));
+
+      if (!mounted) return;
+
+      setState(() => selectedImage = null);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile photo save ho gayi!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Photo upload error: $e')),
+      );
+    }
+
+    if (mounted) {
+      setState(() => uploading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(user?.displayName ?? 'User'),
-            Text(user?.email ?? ''),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await FirebaseAuth.instance.signOut();
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Logout'),
+    if (user == null) {
+      return const Center(child: Text('Login zaroori hai.'));
+    }
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final profileUrl =
+            snapshot.data?.data()?['profilePhotoUrl']?.toString();
+
+        return Scaffold(
+          appBar: AppBar(title: const Text('Profile')),
+          body: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 65,
+                    backgroundColor: Colors.green.shade100,
+                    backgroundImage: selectedImage != null
+                        ? FileImage(File(selectedImage!.path))
+                        : (profileUrl != null &&
+                                profileUrl.isNotEmpty
+                            ? NetworkImage(profileUrl)
+                            : null) as ImageProvider?,
+                    child: selectedImage == null &&
+                            (profileUrl == null ||
+                                profileUrl.isEmpty)
+                        ? const Icon(
+                            Icons.person,
+                            size: 65,
+                            color: Colors.green,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    user.displayName ?? 'User',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(user.email ?? ''),
+                  const SizedBox(height: 20),
+                  OutlinedButton.icon(
+                    onPressed: uploading ? null : pickProfilePhoto,
+                    icon: const Icon(Icons.photo_library),
+                    label: const Text('Profile Photo Chune'),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: uploading || selectedImage == null
+                        ? null
+                        : uploadProfilePhoto,
+                    icon: const Icon(Icons.cloud_upload),
+                    label: Text(
+                      uploading
+                          ? 'Photo Upload Ho Rahi Hai...'
+                          : 'Photo Save Karo',
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await FirebaseAuth.instance.signOut();
+                    },
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Logout'),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
