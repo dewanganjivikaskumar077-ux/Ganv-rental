@@ -962,8 +962,9 @@ class MyBookingsPage extends StatelessWidget {
                   title: Text(
                     booking['listingTitle']?.toString() ?? 'Rental',
                   ),
+
                   subtitle: Text(
-                    'Status: ${booking['status'] ?? 'pending'}\n'
+                    'Status: ${bookingStatusLabel(booking['status'])}\n'
                     'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
                   ),
                 ),
