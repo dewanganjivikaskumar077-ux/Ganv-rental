@@ -261,18 +261,6 @@ final pages = const [
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.dashboard),
-            tooltip: 'Admin Dashboard',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const AdminDashboardPage(),
-                ),
-              );
-            },
-          ),
-          IconButton(
             icon: const Icon(Icons.add_circle_outline),
             tooltip: 'Nayi listing',
             onPressed: () {
