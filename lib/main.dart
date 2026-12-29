@@ -1184,6 +1184,7 @@ class AdminDashboardPage extends StatelessWidget {
                           booking.data()['listingId'] == listing.id,
                     ).length;
 
+
                     return Card(
                       child: ListTile(
                         leading: const Icon(
@@ -1197,7 +1198,26 @@ class AdminDashboardPage extends StatelessWidget {
                           'Kul Bookings: $itemBookings',
                         ),
                         isThreeLine: true,
-                        trailing: const Icon(Icons.arrow_forward_ios),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Listing Delete Karein',
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.red,
+                              ),
+                              onPressed: () {
+                                deleteListing(
+                                  context,
+                                  listing.id,
+                                  data['title'] ?? 'Saman',
+                                );
+                              },
+                            ),
+                            const Icon(Icons.arrow_forward_ios),
+                          ],
+                        ),
                         onTap: () {
                           Navigator.push(
                             context,
