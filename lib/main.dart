@@ -898,6 +898,24 @@ class ListingDetailPage extends StatelessWidget {
 
 // MY BOOKINGS
 
+String bookingStatusLabel(dynamic status) {
+  switch (status?.toString() ?? 'pending') {
+    case 'pending':
+      return 'Booking Pending';
+    case 'approved':
+      return 'Booking Accepted';
+    case 'rejected':
+      return 'Booking Rejected';
+    case 'listing_deleted':
+      return 'Listing Owner ने Delete की';
+    case 'completed':
+      return 'Booking Completed';
+    default:
+      return status?.toString() ?? 'Unknown Status';
+  }
+}
+
+
 class MyBookingsPage extends StatelessWidget {
   const MyBookingsPage({super.key});
 
