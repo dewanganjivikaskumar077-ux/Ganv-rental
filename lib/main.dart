@@ -1248,7 +1248,6 @@ final bookingSnapshot = await FirebaseFirestore.instance
             },
           );
         },
-      ),
     );
   }
 }
