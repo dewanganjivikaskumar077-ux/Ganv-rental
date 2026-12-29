@@ -1330,7 +1330,7 @@ class AdminListingBookingsPage extends StatelessWidget {
                     'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
                     'Status: ${bookingStatusLabel(data['status'])}',
                   ),
-               );
+               ),
             },
           );
         },
