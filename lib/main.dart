@@ -852,6 +852,25 @@ class ListingDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+                    if (data['photoUrl'] != null &&
+              data['photoUrl'].toString().isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                data['photoUrl'].toString(),
+                width: double.infinity,
+                height: 230,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(
+                    Icons.home_work,
+                    size: 80,
+                    color: Colors.green,
+                  );
+                },
+              ),
+            ),
+          const SizedBox(height: 18),
           Text(
             data['title']?.toString() ?? 'Rental Listing',
             style: const TextStyle(
