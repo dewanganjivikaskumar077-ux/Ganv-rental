@@ -244,11 +244,12 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 0;
 
-  final pages = const [
-    ListingsPage(),
-    MyBookingsPage(),
-    ProfilePage(),
-  ];
+final pages = const [
+  ListingsPage(),
+  MyBookingsPage(),
+  AdminDashboardPage(),
+  ProfilePage(),
+];
 
   @override
   Widget build(BuildContext context) {
