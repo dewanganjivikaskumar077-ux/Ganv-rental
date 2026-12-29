@@ -1027,10 +1027,11 @@ class AdminDashboardPage extends StatelessWidget {
         throw Exception('Aap is listing ke owner nahi hain.');
       }
 
-      final bookingSnapshot = await FirebaseFirestore.instance
-          .collection('bookings')
-          .where('listingId', isEqualTo: listingId)
-          .get();
+final bookingSnapshot = await FirebaseFirestore.instance
+    .collection('bookings')
+    .where('listingId', isEqualTo: listingId)
+    .where('ownerId', isEqualTo: user.uid)
+    .get();
 
       final message =
           'Aapne "$title" ki booking ki thi. '
