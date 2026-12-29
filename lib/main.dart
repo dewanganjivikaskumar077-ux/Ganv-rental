@@ -1081,10 +1081,7 @@ final bookingSnapshot = await FirebaseFirestore.instance
   );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Admin Dashboard'),
-      ),
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('listings')
