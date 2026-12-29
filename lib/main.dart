@@ -962,7 +962,101 @@ class MyBookingsPage extends StatelessWidget {
 
 class AdminDashboardPage extends StatelessWidget {
   const AdminDashboardPage({super.key});
+  Future<void> deleteListing(
+    BuildContext context,
+    String listingId,
+    String title,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
 
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Listing Delete Karein?'),
+        content: Text(
+          '"$title" ko delete karne par booking karne '
+          'wale logon ko bhi message diya jayega.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final listingRef = FirebaseFirestore.instance
+          .collection('listings')
+          .doc(listingId);
+
+      final listingDoc = await listingRef.get();
+
+      if (!listingDoc.exists ||
+          listingDoc.data()?['ownerId'] != user.uid) {
+        throw Exception('Aap is listing ke owner nahi hain.');
+      }
+
+      final bookingSnapshot = await FirebaseFirestore.instance
+          .collection('bookings')
+          .where('listingId', isEqualTo: listingId)
+          .get();
+
+      final message =
+          'Aapne "$title" ki booking ki thi. '
+          'Listing ke owner ne yah saman delete kar diya hai. '
+          'Kripya owner se sampark karein.';
+
+      final bookingDocs = bookingSnapshot.docs;
+
+      for (var start = 0; start < bookingDocs.length; start += 450) {
+        final end = start + 450 < bookingDocs.length
+            ? start + 450
+            : bookingDocs.length;
+
+        final batch = FirebaseFirestore.instance.batch();
+
+        for (var i = start; i < end; i++) {
+          batch.update(bookingDocs[i].reference, {
+            'status': 'listing_deleted',
+            'notificationMessage': message,
+            'listingDeletedAt': FieldValue.serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
+      }
+
+      await listingRef.delete();
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Listing delete ho gayi aur customers ko message save ho gaya.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Delete error: $e')),
+      );
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
