@@ -1331,6 +1331,7 @@ class AdminListingBookingsPage extends StatelessWidget {
                     'Status: ${bookingStatusLabel(data['status'])}',
                   ),
                ),
+               ),
             },
           );
         },
