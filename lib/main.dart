@@ -1324,14 +1324,13 @@ class AdminListingBookingsPage extends StatelessWidget {
                   title: Text(
                     data['renterName'] ?? 'Customer',
                   ),
+
                   subtitle: Text(
                     'Email: ${data['renterEmail'] ?? '-'}\n'
                     'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
-                    'Status: ${data['status'] ?? 'pending'}',
+                    'Status: ${bookingStatusLabel(data['status'])}',
                   ),
-                  isThreeLine: true,
-                ),
-              );
+               );
             },
           );
         },
