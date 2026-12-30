@@ -1254,6 +1254,7 @@ final bookingSnapshot = await FirebaseFirestore.instance
 
 // ADMIN - INDIVIDUAL LISTING BOOKINGS
 
+
 class AdminListingBookingsPage extends StatelessWidget {
   final String listingId;
   final String listingTitle;
@@ -1265,6 +1266,65 @@ class AdminListingBookingsPage extends StatelessWidget {
     required this.listingTitle,
     required this.ownerId,
   });
+
+  Future<void> updateBookingStatus(
+    BuildContext context,
+    String bookingId,
+    String newStatus,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null || user.uid != ownerId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sirf listing owner hi faisla kar sakta hai.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final bookingRef = FirebaseFirestore.instance
+          .collection('bookings')
+          .doc(bookingId);
+
+      final bookingDoc = await bookingRef.get();
+
+      if (!bookingDoc.exists ||
+          bookingDoc.data()?['ownerId'] != user.uid) {
+        throw Exception('Booking par aapka adhikar nahi hai.');
+      }
+
+      if (bookingDoc.data()?['status'] != 'pending') {
+        throw Exception(
+          'Is booking par pehle hi faisla ho chuka hai.',
+        );
+      }
+
+      await bookingRef.update({
+        'status': newStatus,
+        'decisionAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newStatus == 'approved'
+                ? 'Booking accept ho gayi!'
+                : 'Booking reject ho gayi!',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking update error: $e')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1303,23 +1363,71 @@ class AdminListingBookingsPage extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             itemCount: bookings.length,
             itemBuilder: (context, index) {
-              final data = bookings[index].data();
+              final bookingDoc = bookings[index];
+              final data = bookingDoc.data();
+              final status = data['status'] ?? 'pending';
 
               return Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.person,
-                    color: Colors.green,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ListTile(
+                        leading: const Icon(
+                          Icons.person,
+                          color: Colors.green,
+                        ),
+                        title: Text(
+                          data['renterName'] ?? 'Customer',
+                        ),
+                        subtitle: Text(
+                          'Email: ${data['renterEmail'] ?? '-'}\n'
+                          'Customer Location: '
+                          '${data['renterLocation'] ?? 'Purani booking'}\n'
+                          'Status: ${bookingStatusLabel(status)}',
+                        ),
+                      ),
+                      if (status == 'pending')
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  updateBookingStatus(
+                                    context,
+                                    bookingDoc.id,
+                                    'approved',
+                                  );
+                                },
+                                icon: const Icon(Icons.check),
+                                label: const Text('Accept'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () {
+                                  updateBookingStatus(
+                                    context,
+                                    bookingDoc.id,
+                                    'rejected',
+                                  );
+                                },
+                                icon: const Icon(Icons.close),
+                                label: const Text('Reject'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.red,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
-                  title: Text(
-                    data['renterName'] ?? 'Customer',
-                  ),
-
-                  subtitle: Text(
-                    'Email: ${data['renterEmail'] ?? '-'}\n'
-                    'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
-                    'Status: ${bookingStatusLabel(data['status'])}',
-                   ),
                 ),
               );
             },
@@ -1329,6 +1437,7 @@ class AdminListingBookingsPage extends StatelessWidget {
     );
   }
 }
+
 
 // PROFILE
 
