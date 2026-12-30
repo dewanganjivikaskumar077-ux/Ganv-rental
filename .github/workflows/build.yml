@@ -35,6 +35,29 @@ jobs:
         run: |
           flutter create --org com.ganvrental --project-name ganvrental --platforms=android --no-pub .
 
+      - name: Set App Display Name
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          updated, count = re.subn(
+              r'android:label="[^"]*"',
+              'android:label="Ganv Rental"',
+              content,
+              count=1
+          )
+
+          if count != 1:
+              raise SystemExit("App display name could not be updated")
+
+          manifest.write_text(updated)
+          print("App display name set to Ganv Rental")
+          PY
+          
       - name: Restore Firebase configuration
         run: |
           mkdir -p android/app
