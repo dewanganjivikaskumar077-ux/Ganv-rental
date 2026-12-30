@@ -126,8 +126,11 @@ jobs:
               app.write_text("\n".join(lines) + "\n")
           PY
 
-      - name: Install dependencies
+        - name: Install dependencies
         run: flutter pub get
+
+      - name: Generate App Icon
+        run: dart run flutter_launcher_icons
 
       - name: Build release APK
         run: flutter build apk --release
