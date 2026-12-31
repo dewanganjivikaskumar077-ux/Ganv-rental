@@ -892,6 +892,7 @@ class ListingDetailPage extends StatelessWidget {
 
 // MY BOOKINGS
 
+
 String bookingStatusLabel(dynamic status) {
   switch (status?.toString() ?? 'pending') {
     case 'pending':
@@ -908,6 +909,33 @@ String bookingStatusLabel(dynamic status) {
       return status?.toString() ?? 'Unknown Status';
   }
 }
+
+String customerBookingStatusLabel(dynamic status) {
+  switch (status?.toString() ?? 'pending') {
+    case 'approved':
+      return 'Accept';
+    case 'rejected':
+      return 'Rejected';
+    case 'pending':
+      return 'Pending';
+    default:
+      return bookingStatusLabel(status);
+  }
+}
+
+Color customerBookingStatusColor(dynamic status) {
+  switch (status?.toString() ?? 'pending') {
+    case 'approved':
+      return Colors.green;
+    case 'rejected':
+      return Colors.red;
+    case 'pending':
+      return Colors.amber;
+    default:
+      return Colors.grey;
+  }
+}
+
 
 
 class MyBookingsPage extends StatelessWidget {
