@@ -985,10 +985,40 @@ class MyBookingsPage extends StatelessWidget {
                     booking['listingTitle']?.toString() ?? 'Rental',
                   ),
 
-                  subtitle: Text(
-                    'Status: ${bookingStatusLabel(booking['status'])}\n'
-                    'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
-                  ),
+                  
+subtitle: Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    const Text('Booking Status:'),
+    const SizedBox(height: 6),
+    Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: customerBookingStatusColor(
+          booking['status'],
+        ).withOpacity(0.15),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        customerBookingStatusLabel(booking['status']),
+        style: TextStyle(
+          color: customerBookingStatusColor(
+            booking['status'],
+          ),
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    ),
+    const SizedBox(height: 6),
+    Text(
+      'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
+    ),
+  ],
+),
+                  
                 ),
               );
             },
