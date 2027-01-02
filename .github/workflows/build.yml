@@ -193,7 +193,7 @@ jobs:
               debug = 'signingConfig signingConfigs.debug'
               release = 'signingConfig signingConfigs.release'
 
-          if "signingConfigs" in text and "ganvrental" in text:
+          if re.search(r"""keyAlias\s*(?:=\s*)?["']ganvrental["']""", text):
               raise SystemExit("Release signing already appears configured; refusing duplicate insertion")
           if debug not in text:
               raise SystemExit("Expected default debug signing line not found; refusing unsafe Gradle edit")
