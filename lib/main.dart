@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -11,7 +12,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'social_features.dart';
 
 final db = FirebaseFirestore.instance;
-final storage = FirebaseStorage.instance;
+final storage = FirebaseStorage.instanceFor(
+  bucket: 'gs://gav-rental.firebasestorage.app',
+);
 final picker = ImagePicker();
 final googleSignIn = GoogleSignIn();
 
@@ -38,13 +41,58 @@ class GanvRentalApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: Colors.green,
-        scaffoldBackgroundColor: const Color(0xFFF6F8F5),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          centerTitle: false,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF176B3A),
+          brightness: Brightness.light,
+        ).copyWith(
+          secondary: const Color(0xFFF4A340),
+          tertiary: const Color(0xFF4169B2),
+          surface: const Color(0xFFF7FAF6),
         ),
+        scaffoldBackgroundColor: const Color(0xFFEFF5EF),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFE2F0E6),
+          foregroundColor: Color(0xFF173D28),
+          centerTitle: false,
+          elevation: 0,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 1.5,
+          margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF176B3A),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF4169B2),
+            side: const BorderSide(color: Color(0xFF4169B2)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF8B4AB0),
+          ),
+        ),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: Color(0xFFF4A340),
+          foregroundColor: Color(0xFF30220B),
+        ),
+      ),
+      builder: (context, child) => Listener(
+        onPointerDown: (_) {
+          Feedback.forTap(context);
+          SystemSound.play(SystemSoundType.click);
+        },
+        child: child ?? const SizedBox.shrink(),
       ),
       home: const AuthGate(),
     );
@@ -67,11 +115,19 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        if (snapshot.data == null) {
-          return const LoginPage();
-        }
-
-        return const HomePage();
+        final authenticated = snapshot.data != null;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 520),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(animation), child: child),
+          ),
+          child: authenticated
+              ? const HomePage(key: ValueKey('signed-in-home'))
+              : const LoginPage(key: ValueKey('signed-out-login')),
+        );
       },
     );
   }
@@ -304,32 +360,56 @@ class _HomePageState extends State<HomePage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    SystemSound.play(SystemSoundType.alert);
+  }
+
+  void addListing() {
+    Feedback.forTap(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AddListingPage()),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: selectedIndex == 0
-          ? AppBar(
-              title: const Text(
-                'Ganv Rental',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  tooltip: 'Nayi listing',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AddListingPage()),
-                    );
-                  },
-                ),
-              ],
+      appBar: AppBar(
+        title: Text(
+          const ['Ganv Rental', 'Meri Bookings', 'Mera Saman', 'Messages', 'Profile'][selectedIndex],
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0.025, 0), end: Offset.zero).animate(animation),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey(selectedIndex),
+          child: pages[selectedIndex],
+        ),
+      ),
+      floatingActionButton: selectedIndex == 0 || selectedIndex == 2
+          ? FloatingActionButton.extended(
+              heroTag: 'ganv-rental-add-listing',
+              onPressed: addListing,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Saman Jodo', style: TextStyle(fontWeight: FontWeight.bold)),
             )
           : null,
-      body: pages[selectedIndex],
       bottomNavigationBar: NavigationBar(
+        backgroundColor: const Color(0xFFDCEBE0),
+        indicatorColor: const Color(0xFFB8DCC3),
         selectedIndex: selectedIndex,
         onDestinationSelected: (index) {
+          Feedback.forTap(context);
           setState(() => selectedIndex = index);
         },
         destinations: const [
@@ -340,6 +420,7 @@ class _HomePageState extends State<HomePage> {
           ),
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
             label: 'Bookings',
           ),
           NavigationDestination(
@@ -354,6 +435,7 @@ class _HomePageState extends State<HomePage> {
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],
@@ -640,7 +722,9 @@ class _AddListingPageState extends State<AddListingPage> {
     });
 
     final result = await task;
-    return result.ref.getDownloadURL();
+    // Confirm the uploaded object exists before saving its public download URL.
+    await result.ref.getMetadata();
+    return await result.ref.getDownloadURL();
   }
 
   Future<void> saveListing() async {
