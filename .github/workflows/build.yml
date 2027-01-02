@@ -1,4 +1,3 @@
-
 name: Ganv Rental Android Build
 
 on:
@@ -8,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -57,7 +56,7 @@ jobs:
           manifest.write_text(updated)
           print("App display name set to Ganv Rental")
           PY
-          
+
       - name: Restore Firebase configuration
         run: |
           mkdir -p android/app
@@ -158,9 +157,10 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
         with:
-          name: ganv-rental-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          
+          tag_name: build-${{ github.run_number }}
+          name: Ganv Rental APK - Build ${{ github.run_number }}
+          prerelease: true
+          files: build/app/outputs/flutter-apk/app-release.apk
