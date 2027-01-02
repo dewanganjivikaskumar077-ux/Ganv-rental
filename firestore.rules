@@ -1,0 +1,122 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /listings/{listingId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if signedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.keys().hasOnly([
+            'authorId', 'authorName', 'text', 'createdAt'
+          ]);
+
+        allow update: if signedIn()
+          && get(/databases/$(database)/documents/listings/$(listingId)).data.ownerId
+              == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'ownerReply', 'ownerReplyById', 'ownerReplyAt'
+          ])
+          && request.resource.data.ownerReplyById == request.auth.uid
+          && request.resource.data.ownerReply is string
+          && request.resource.data.ownerReply.size() > 0
+          && request.resource.data.ownerReply.size() <= 500;
+
+        allow delete: if signedIn()
+          && (resource.data.authorId == request.auth.uid
+            || get(/databases/$(database)/documents/listings/$(listingId)).data.ownerId
+              == request.auth.uid);
+      }
+    }
+
+    match /bookings/{bookingId} {
+      allow create: if signedIn()
+        && request.resource.data.renterId == request.auth.uid;
+
+      allow read: if signedIn()
+        && (resource.data.renterId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid);
+
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decisionAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /chats/{chatId} {
+      // A signed-in customer may check whether their deterministic chat exists.
+      // Existing chats remain readable only to their two participants.
+      allow get: if signedIn()
+        && (!exists(/databases/$(database)/documents/chats/$(chatId))
+          || request.auth.uid in resource.data.participantIds);
+
+      // Owner inbox query must filter ownerId == request.auth.uid.
+      allow list: if signedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if signedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.ownerId != request.auth.uid
+        && request.resource.data.participantIds.hasAll([
+          request.auth.uid, request.resource.data.ownerId
+        ])
+        && exists(/databases/$(database)/documents/listings/$(request.resource.data.listingId))
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerId
+          == request.resource.data.ownerId;
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage', 'lastMessageAt', 'lastSenderId'
+        ])
+        && request.resource.data.lastSenderId == request.auth.uid;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(
+            /databases/$(database)/documents/chats/$(chatId)
+          ).data.participantIds;
+
+        allow create: if signedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.auth.uid in get(
+            /databases/$(database)/documents/chats/$(chatId)
+          ).data.participantIds;
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
