@@ -1421,8 +1421,8 @@ class AdminBookingHistoryPage extends StatelessWidget {
                           ),
                         ),
                         subtitle: Text(
-                          'Customer: ${data['renterName'] ?? 'Customer'}\\n'
-                          'Email: ${data['renterEmail'] ?? '-'}\\n'
+                          'Customer: ${data['renterName'] ?? 'Customer'}\n'
+                          'Email: ${data['renterEmail'] ?? '-'}\n'
                           'Location: ${data['renterLocation'] ?? '-'}',
                         ),
                       ),
