@@ -36,6 +36,49 @@ jobs:
         run: |
           flutter create --org com.ganvrental --project-name ganvrental --platforms=android --no-pub .
 
+      - name: Apply Ganv Rental app name and launcher icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml missing")
+          text = manifest.read_text()
+          text = text.replace('android:label="ganvrental"', 'android:label="Ganv Rental"')
+          text = text.replace('android:label="Flutter Demo"', 'android:label="Ganv Rental"')
+          manifest.write_text(text)
+
+          res = Path("android/app/src/main/res")
+          (res / "drawable").mkdir(parents=True, exist_ok=True)
+          (res / "values").mkdir(parents=True, exist_ok=True)
+          (res / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+
+          foreground = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M54,17 L15,49 L21,56 L27,51 L27,89 L81,89 L81,51 L87,56 L93,49 Z"/>
+              <path android:fillColor="#176B3A"
+                  android:pathData="M39,55 H49 V66 H39 Z M59,55 H69 V66 H59 Z"/>
+              <path android:fillColor="#F7C948"
+                  android:pathData="M45,69 H63 V89 H45 Z"/>
+          </vector>
+          """
+          (res / "drawable/ic_launcher_foreground.xml").write_text(foreground)
+          (res / "values/ic_launcher_background.xml").write_text(
+              '<resources><color name="ic_launcher_background">#176B3A</color></resources>\n'
+          )
+          adaptive = """<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          """
+          (res / "mipmap-anydpi-v26/ic_launcher.xml").write_text(adaptive)
+          (res / "mipmap-anydpi-v26/ic_launcher_round.xml").write_text(adaptive)
+          print("Ganv Rental app label and adaptive launcher icon configured.")
+          PY
+
       - name: Restore Firebase configuration
         run: |
           mkdir -p android/app
