@@ -998,7 +998,7 @@ class MyBookingsPage extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Meri Bookings')),
+      appBar: AppBar(title: const Text('Customer Dashboard')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('bookings')
@@ -1014,41 +1014,76 @@ class MyBookingsPage extends StatelessWidget {
           }
 
           final docs = snapshot.data!.docs;
+          final pending = docs.where((d) => d.data()['status'] == 'pending').length;
+          final accepted = docs.where((d) => d.data()['status'] == 'accepted').length;
+          final rejected = docs.where((d) => d.data()['status'] == 'rejected').length;
 
-          if (docs.isEmpty) {
-            return const Center(
-              child: Text('Abhi koi booking nahi hai.'),
-            );
-          }
-
-          return ListView.builder(
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-              final booking = docs[index].data();
-
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_note),
-                  title: Text(
-                    booking['listingTitle']?.toString() ?? 'Rental',
-                  ),
-                  subtitle: Text(
-                    'Status: ${booking['status'] ?? 'pending'}\n'
-                    'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Owner se chat',
-                    icon: const Icon(Icons.chat_outlined),
-                    onPressed: () => openBookingChat(context, bookingId: docs[index].id, booking: booking),
-                  ),
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              const Text('Aapki Rental Activity', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _dashboardCount('Total', docs.length, Icons.event_note),
+                  _dashboardCount('Pending', pending, Icons.pending_actions),
+                  _dashboardCount('Accepted', accepted, Icons.check_circle_outline),
+                  _dashboardCount('Rejected', rejected, Icons.cancel_outlined),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Text('Meri Bookings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              if (docs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Text('Abhi koi booking nahi hai.', textAlign: TextAlign.center),
                 ),
-              );
-            },
+              ...docs.map((doc) {
+                final booking = doc.data();
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.event_note),
+                    title: Text(booking['listingTitle']?.toString() ?? 'Rental'),
+                    subtitle: Text(
+                      'Status: ${booking['status'] ?? 'pending'}\n'
+                      'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Owner se chat',
+                      icon: const Icon(Icons.chat_outlined),
+                      onPressed: () => openBookingChat(context, bookingId: doc.id, booking: booking),
+                    ),
+                  ),
+                );
+              }),
+            ],
           );
         },
       ),
     );
   }
+}
+
+Widget _dashboardCount(String label, int count, IconData icon) {
+  return SizedBox(
+    width: 150,
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: Colors.green),
+            const SizedBox(height: 6),
+            Text('$count', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+            Text(label),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 // ADMIN DASHBOARD
