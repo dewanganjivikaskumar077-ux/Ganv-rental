@@ -933,7 +933,7 @@ class ListingDetailPage extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: () {
+            onPressed: () async {
               final user = FirebaseAuth.instance.currentUser;
               final ownerId = data['ownerId']?.toString() ?? '';
               if (user == null || ownerId.isEmpty) return;
@@ -946,21 +946,44 @@ class ListingDetailPage extends StatelessWidget {
                 return;
               }
               final chatId = '${id}_${user.uid}';
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ChatPage(
-                    chatId: chatId,
-                    listingId: id,
-                    listingTitle: data['title']?.toString() ?? 'Saman',
-                    ownerId: ownerId,
-                    customerId: user.uid,
-                    otherPersonName: data['ownerName']?.toString() ?? 'Owner',
-                    ownerName: data['ownerName']?.toString() ?? 'Owner',
-                    isOwner: false,
+              final chatRef =
+                  FirebaseFirestore.instance.collection('chats').doc(chatId);
+              try {
+                final existingChat = await chatRef.get();
+                if (!existingChat.exists) {
+                  await chatRef.set({
+                    'listingId': id,
+                    'listingTitle': data['title']?.toString() ?? 'Saman',
+                    'ownerId': ownerId,
+                    'customerId': user.uid,
+                    'ownerName': data['ownerName']?.toString() ?? 'Owner',
+                    'customerName': user.displayName ?? 'Customer',
+                    'participantIds': [ownerId, user.uid],
+                    'createdAt': FieldValue.serverTimestamp(),
+                  });
+                }
+                if (!context.mounted) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChatPage(
+                      chatId: chatId,
+                      listingId: id,
+                      listingTitle: data['title']?.toString() ?? 'Saman',
+                      ownerId: ownerId,
+                      customerId: user.uid,
+                      otherPersonName: data['ownerName']?.toString() ?? 'Owner',
+                      ownerName: data['ownerName']?.toString() ?? 'Owner',
+                      isOwner: false,
+                    ),
                   ),
-                ),
-              );
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Chat open nahi hui: $e')),
+                );
+              }
             },
             icon: const Icon(Icons.chat_bubble_outline),
             label: const Text('Owner se Chat Karein'),
@@ -1014,7 +1037,7 @@ class _ListingCommentsSectionState extends State<ListingCommentsSection> {
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      commentController.clear();
+      if (mounted) commentController.clear();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1169,15 +1192,32 @@ class _ListingCommentsSectionState extends State<ListingCommentsSection> {
                             child: Text('Owner ka jawab: $reply'),
                           ),
                         ],
-                        if (isOwner)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: () => replyToComment(comment),
-                              icon: const Icon(Icons.reply, size: 18),
-                              label: Text(reply.isEmpty ? 'Reply' : 'Reply Badlein'),
-                            ),
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (data['authorId'] == user?.uid)
+                              IconButton(
+                                tooltip: 'Apna comment delete karein',
+                                onPressed: () async {
+                                  try {
+                                    await comment.reference.delete();
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Comment delete nahi hua: $e')),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                              ),
+                            if (isOwner)
+                              TextButton.icon(
+                                onPressed: () => replyToComment(comment),
+                                icon: const Icon(Icons.reply, size: 18),
+                                label: Text(reply.isEmpty ? 'Reply' : 'Reply Badlein'),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
