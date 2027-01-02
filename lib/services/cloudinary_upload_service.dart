@@ -9,7 +9,10 @@ class CloudinaryUploadService {
   static const String _uploadPreset = 'ganv_rental_upload';
   static const int _maxFileBytes = 8 * 1024 * 1024;
 
-  static Future<String> uploadListingPhoto(XFile image) async {
+  static Future<String> uploadListingPhoto(
+    XFile image, {
+    String folder = 'listings',
+  }) async {
     final bytes = await image.readAsBytes();
 
     if (bytes.isEmpty) {
@@ -33,7 +36,7 @@ class CloudinaryUploadService {
 
     final request = http.MultipartRequest('POST', uri)
       ..fields['upload_preset'] = _uploadPreset
-      ..fields['folder'] = 'ganv_rental/listings'
+      ..fields['folder'] = 'ganv_rental/$folder'
       ..files.add(
         http.MultipartFile.fromBytes(
           'file',
