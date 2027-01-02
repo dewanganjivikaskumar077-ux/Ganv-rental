@@ -88,7 +88,10 @@ class GanvRentalApp extends StatelessWidget {
         ),
       ),
       builder: (context, child) => Listener(
-        onPointerDown: (_) => Feedback.forTap(context),
+        onPointerDown: (_) {
+          Feedback.forTap(context);
+          SystemSound.play(SystemSoundType.click);
+        },
         child: child ?? const SizedBox.shrink(),
       ),
       home: const AuthGate(),
