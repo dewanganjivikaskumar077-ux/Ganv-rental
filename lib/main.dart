@@ -1744,6 +1744,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final url =
           await CloudinaryUploadService.uploadListingPhoto(
         selectedImage!,
+        folder: 'profiles',
       );
 
       await FirebaseFirestore.instance
