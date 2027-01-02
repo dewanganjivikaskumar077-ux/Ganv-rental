@@ -1115,11 +1115,43 @@ class ListingDetailPage extends StatelessWidget {
     if (renterLocation == null || renterLocation.isEmpty) return;
 
     try {
+      final listingSnapshot = await FirebaseFirestore.instance
+          .collection('listings')
+          .doc(id)
+          .get();
+      final currentListing = listingSnapshot.data();
+
+      if (!listingSnapshot.exists ||
+          currentListing == null ||
+          currentListing['available'] == false) {
+        throw Exception('Yeh saman ab booking ke liye available nahi hai.');
+      }
+
+      final currentOwnerId = currentListing['ownerId']?.toString() ?? '';
+      if (currentOwnerId.isEmpty || currentOwnerId == user.uid) {
+        throw Exception('Is listing par booking nahi ki ja sakti.');
+      }
+
+      final myBookings = await FirebaseFirestore.instance
+          .collection('bookings')
+          .where('renterId', isEqualTo: user.uid)
+          .get();
+
+      final alreadyPending = myBookings.docs.any((booking) {
+        final bookingData = booking.data();
+        return bookingData['listingId'] == id &&
+            bookingData['status'] == 'pending';
+      });
+
+      if (alreadyPending) {
+        throw Exception('Aapki is saman par booking pehle se pending hai.');
+      }
+
       await FirebaseFirestore.instance.collection('bookings').add({
         'listingId': id,
-        'listingTitle': data['title'] ?? '',
-        'ownerId': data['ownerId'],
-        'ownerName': data['ownerName'] ?? '',
+        'listingTitle': currentListing['title'] ?? '',
+        'ownerId': currentOwnerId,
+        'ownerName': currentListing['ownerName'] ?? '',
         'renterId': user.uid,
         'renterName': user.displayName ?? '',
         'renterEmail': user.email ?? '',
