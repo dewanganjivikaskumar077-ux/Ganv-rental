@@ -956,6 +956,7 @@ class ListingDetailPage extends StatelessWidget {
                     ownerId: ownerId,
                     customerId: user.uid,
                     otherPersonName: data['ownerName']?.toString() ?? 'Owner',
+                    ownerName: data['ownerName']?.toString() ?? 'Owner',
                     isOwner: false,
                   ),
                 ),
@@ -1199,6 +1200,7 @@ class ChatPage extends StatefulWidget {
   final String ownerId;
   final String customerId;
   final String otherPersonName;
+  final String ownerName;
   final bool isOwner;
 
   const ChatPage({
@@ -1209,6 +1211,7 @@ class ChatPage extends StatefulWidget {
     required this.ownerId,
     required this.customerId,
     required this.otherPersonName,
+    required this.ownerName,
     required this.isOwner,
   });
 
@@ -1240,7 +1243,7 @@ class _ChatPageState extends State<ChatPage> {
           'listingTitle': widget.listingTitle,
           'ownerId': widget.ownerId,
           'customerId': widget.customerId,
-          'ownerName': 'Owner',
+          'ownerName': widget.ownerName,
           'customerName': user.displayName ?? 'Customer',
           'participantIds': [widget.ownerId, widget.customerId],
           'createdAt': FieldValue.serverTimestamp(),
@@ -1476,6 +1479,7 @@ class OwnerChatInboxPage extends StatelessWidget {
                           customerId: data['customerId']?.toString() ?? '',
                           otherPersonName:
                               data['customerName']?.toString() ?? 'Customer',
+                          ownerName: data['ownerName']?.toString() ?? user.displayName ?? 'Owner',
                           isOwner: true,
                         ),
                       ),
@@ -1788,8 +1792,8 @@ final bookingSnapshot = await FirebaseFirestore.instance
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
                         'Business Overview',
@@ -1798,6 +1802,7 @@ final bookingSnapshot = await FirebaseFirestore.instance
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
                         children: [
