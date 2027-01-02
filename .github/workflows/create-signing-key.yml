@@ -2,19 +2,12 @@ name: Create encrypted Android signing key
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm:
-        description: Type CREATE once to generate the permanent signing key
-        required: true
-        type: string
-        default: NO
 
 permissions:
   contents: write
 
 jobs:
   create-signing-key:
-    if: ${{ inputs.confirm == 'CREATE' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
