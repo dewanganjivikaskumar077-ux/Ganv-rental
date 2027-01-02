@@ -7,10 +7,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'social_features.dart';
 
 final db = FirebaseFirestore.instance;
 final storage = FirebaseStorage.instance;
 final picker = ImagePicker();
+final googleSignIn = GoogleSignIn();
 
 void msg(BuildContext context, String value) {
   ScaffoldMessenger.of(context).showSnackBar(
@@ -146,6 +149,35 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> signInWithGoogle() async {
+    setState(() => loading = true);
+    try {
+      final account = await googleSignIn.signIn();
+      if (account == null) return;
+      final auth = await account.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: auth.accessToken,
+        idToken: auth.idToken,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      final user = result.user;
+      if (user != null) {
+        await db.collection('users').doc(user.uid).set({
+          'name': user.displayName ?? 'User',
+          'email': user.email ?? '',
+          'photoUrl': user.photoURL,
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showMessage(e.message ?? 'Google login fail ho gaya.');
+    } catch (e) {
+      if (mounted) showMessage('Google login error: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -226,6 +258,12 @@ class _LoginPageState extends State<LoginPage> {
                       ? const CircularProgressIndicator()
                       : Text(isRegister ? 'Account banao' : 'Login'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: loading ? null : signInWithGoogle,
+                  icon: const Icon(Icons.g_mobiledata, size: 28),
+                  label: const Text('Google se Login'),
+                ),
+                const SizedBox(height: 8),
                 TextButton(
                   onPressed: loading
                       ? null
@@ -260,6 +298,8 @@ class _HomePageState extends State<HomePage> {
   final pages = const [
     ListingsPage(),
     MyBookingsPage(),
+    AdminDashboardPage(),
+    MessagesPage(),
     ProfilePage(),
   ];
 
@@ -272,18 +312,6 @@ class _HomePageState extends State<HomePage> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.dashboard),
-            tooltip: 'Admin Dashboard',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const AdminDashboardPage(),
-                ),
-              );
-            },
-          ),
           IconButton(
             icon: const Icon(Icons.add_circle_outline),
             tooltip: 'Nayi listing',
@@ -313,6 +341,16 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             label: 'Bookings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: 'Mera Saman',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline),
+            selectedIcon: Icon(Icons.chat_bubble),
+            label: 'Messages',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -926,6 +964,14 @@ class ListingDetailPage extends StatelessWidget {
           Text('Rent: ₹$rent / $period'),
           const SizedBox(height: 12),
           Text(data['description']?.toString() ?? 'No description'),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () => openListingChat(context, listingId: id, listing: data),
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('Owner se Chat Karein'),
+          ),
+          const SizedBox(height: 18),
+          ListingCommentsSection(listingId: id),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () => requestBooking(context),
@@ -989,6 +1035,11 @@ class MyBookingsPage extends StatelessWidget {
                   subtitle: Text(
                     'Status: ${booking['status'] ?? 'pending'}\n'
                     'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Owner se chat',
+                    icon: const Icon(Icons.chat_outlined),
+                    onPressed: () => openBookingChat(context, bookingId: docs[index].id, booking: booking),
                   ),
                 ),
               );
@@ -1224,21 +1275,45 @@ class AdminListingBookingsPage extends StatelessWidget {
             itemBuilder: (context, index) {
               final data = bookings[index].data();
 
+              final bookingId = bookings[index].id;
+              final status = (data['status'] ?? 'pending').toString();
               return Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.person,
-                    color: Colors.green,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.person, color: Colors.green),
+                        title: Text(data['renterName'] ?? 'Customer'),
+                        subtitle: Text(
+                          'Email: ${data['renterEmail'] ?? '-'}\n'
+                          'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
+                          'Status: $status',
+                        ),
+                        isThreeLine: true,
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => openBookingChat(context, bookingId: bookingId, booking: data),
+                            icon: const Icon(Icons.chat),
+                            label: const Text('Chat'),
+                          ),
+                          if (status == 'pending') ...[
+                            FilledButton.tonal(
+                              onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(bookingId).update({'status': 'accepted', 'updatedAt': FieldValue.serverTimestamp()}),
+                              child: const Text('Accept'),
+                            ),
+                            TextButton(
+                              onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(bookingId).update({'status': 'rejected', 'updatedAt': FieldValue.serverTimestamp()}),
+                              child: const Text('Reject'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
-                  title: Text(
-                    data['renterName'] ?? 'Customer',
-                  ),
-                  subtitle: Text(
-                    'Email: ${data['renterEmail'] ?? '-'}\n'
-                    'Customer Location: ${data['renterLocation'] ?? 'Purani booking'}\n'
-                    'Status: ${data['status'] ?? 'pending'}',
-                  ),
-                  isThreeLine: true,
                 ),
               );
             },
@@ -1269,7 +1344,10 @@ class ProfilePage extends StatelessWidget {
           Center(child: Text(user?.email ?? '')),
           const SizedBox(height: 24),
           OutlinedButton.icon(
-            onPressed: () async => FirebaseAuth.instance.signOut(),
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+              await googleSignIn.signOut();
+            },
             icon: const Icon(Icons.logout),
             label: const Text('Logout'),
           ),
