@@ -1103,7 +1103,7 @@ class AdminDashboardPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Admin Dashboard'),
+        title: const Text('Mera Saman Dashboard'),
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
@@ -1146,8 +1146,13 @@ class AdminDashboardPage extends StatelessWidget {
               final bookings = bookingSnapshot.data!.docs;
 
               final pendingBookings = bookings.where(
-                (booking) =>
-                    booking.data()['status'] == 'pending',
+                (booking) => booking.data()['status'] == 'pending',
+              ).length;
+              final acceptedBookings = bookings.where(
+                (booking) => booking.data()['status'] == 'accepted',
+              ).length;
+              final rejectedBookings = bookings.where(
+                (booking) => booking.data()['status'] == 'rejected',
               ).length;
 
               return ListView(
@@ -1187,18 +1192,23 @@ class AdminDashboardPage extends StatelessWidget {
                   ),
                   Card(
                     child: ListTile(
-                      leading: const Icon(
-                        Icons.pending_actions,
-                        color: Colors.orange,
-                      ),
+                      leading: const Icon(Icons.pending_actions, color: Colors.orange),
                       title: const Text('Pending Bookings'),
-                      trailing: Text(
-                        '$pendingBookings',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      trailing: Text('$pendingBookings', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.check_circle_outline, color: Colors.green),
+                      title: const Text('Accepted Bookings'),
+                      trailing: Text('$acceptedBookings', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.cancel_outlined, color: Colors.red),
+                      title: const Text('Rejected Bookings'),
+                      trailing: Text('$rejectedBookings', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
                     ),
                   ),
                   const SizedBox(height: 20),
