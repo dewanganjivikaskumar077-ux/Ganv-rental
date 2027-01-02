@@ -931,7 +931,561 @@ class ListingDetailPage extends StatelessWidget {
             icon: const Icon(Icons.event_available),
             label: const Text('Booking Request Bheje'),
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              final user = FirebaseAuth.instance.currentUser;
+              final ownerId = data['ownerId']?.toString() ?? '';
+              if (user == null || ownerId.isEmpty) return;
+              if (user.uid == ownerId) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Aap apni listing par customer chat nahi khol sakte.'),
+                  ),
+                );
+                return;
+              }
+              final chatId = '${id}_${user.uid}';
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ChatPage(
+                    chatId: chatId,
+                    listingId: id,
+                    listingTitle: data['title']?.toString() ?? 'Saman',
+                    ownerId: ownerId,
+                    customerId: user.uid,
+                    otherPersonName: data['ownerName']?.toString() ?? 'Owner',
+                    isOwner: false,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: const Text('Owner se Chat Karein'),
+          ),
+          const SizedBox(height: 20),
+          ListingCommentsSection(
+            listingId: id,
+            ownerId: data['ownerId']?.toString() ?? '',
+          ),
         ],
+      ),
+    );
+  }
+}
+
+// PUBLIC LISTING COMMENTS
+
+class ListingCommentsSection extends StatefulWidget {
+  final String listingId;
+  final String ownerId;
+
+  const ListingCommentsSection({
+    super.key,
+    required this.listingId,
+    required this.ownerId,
+  });
+
+  @override
+  State<ListingCommentsSection> createState() =>
+      _ListingCommentsSectionState();
+}
+
+class _ListingCommentsSectionState extends State<ListingCommentsSection> {
+  final commentController = TextEditingController();
+  bool sending = false;
+
+  Future<void> postComment() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final text = commentController.text.trim();
+    if (user == null || text.isEmpty || sending) return;
+
+    setState(() => sending = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('listings')
+          .doc(widget.listingId)
+          .collection('comments')
+          .add({
+        'authorId': user.uid,
+        'authorName': user.displayName ?? 'User',
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      commentController.clear();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Comment post nahi hua: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> replyToComment(
+    QueryDocumentSnapshot<Map<String, dynamic>> comment,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != widget.ownerId) return;
+
+    final controller = TextEditingController(
+      text: comment.data()['ownerReply']?.toString() ?? '',
+    );
+    final reply = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Owner ka Reply'),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Apna jawab likhein',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              controller.text.trim(),
+            ),
+            child: const Text('Reply Save Karein'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (reply == null || reply.isEmpty) return;
+    try {
+      await comment.reference.update({
+        'ownerReply': reply,
+        'ownerReplyById': user.uid,
+        'ownerReplyAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reply save nahi hua: $e')),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    commentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Comments',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: commentController,
+          maxLength: 500,
+          minLines: 1,
+          maxLines: 3,
+          decoration: InputDecoration(
+            hintText: 'Is saman ke baare mein comment karein...',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              onPressed: sending ? null : postComment,
+              icon: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send),
+            ),
+          ),
+        ),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('listings')
+              .doc(widget.listingId)
+              .collection('comments')
+              .orderBy('createdAt', descending: true)
+              .snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('Comments load nahi ho paaye.'),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final comments = snapshot.data!.docs;
+            if (comments.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Abhi koi comment nahi hai.'),
+              );
+            }
+            return Column(
+              children: comments.map((comment) {
+                final data = comment.data();
+                final isOwner = user?.uid == widget.ownerId;
+                final reply = data['ownerReply']?.toString() ?? '';
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          data['authorName']?.toString() ?? 'User',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(data['text']?.toString() ?? ''),
+                        if (reply.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text('Owner ka jawab: $reply'),
+                          ),
+                        ],
+                        if (isOwner)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () => replyToComment(comment),
+                              icon: const Icon(Icons.reply, size: 18),
+                              label: Text(reply.isEmpty ? 'Reply' : 'Reply Badlein'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// PRIVATE CHAT
+
+class ChatPage extends StatefulWidget {
+  final String chatId;
+  final String listingId;
+  final String listingTitle;
+  final String ownerId;
+  final String customerId;
+  final String otherPersonName;
+  final bool isOwner;
+
+  const ChatPage({
+    super.key,
+    required this.chatId,
+    required this.listingId,
+    required this.listingTitle,
+    required this.ownerId,
+    required this.customerId,
+    required this.otherPersonName,
+    required this.isOwner,
+  });
+
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  final messageController = TextEditingController();
+  bool sending = false;
+
+  Future<void> sendMessage() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final message = messageController.text.trim();
+    if (user == null || message.isEmpty || sending) return;
+
+    setState(() => sending = true);
+    final chatRef =
+        FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
+
+    try {
+      final chatSnapshot = await chatRef.get();
+      if (!chatSnapshot.exists) {
+        if (widget.isOwner) {
+          throw Exception('Customer ne abhi chat shuru nahi ki hai.');
+        }
+        await chatRef.set({
+          'listingId': widget.listingId,
+          'listingTitle': widget.listingTitle,
+          'ownerId': widget.ownerId,
+          'customerId': widget.customerId,
+          'ownerName': 'Owner',
+          'customerName': user.displayName ?? 'Customer',
+          'participantIds': [widget.ownerId, widget.customerId],
+          'createdAt': FieldValue.serverTimestamp(),
+          'lastMessage': message,
+          'lastMessageAt': FieldValue.serverTimestamp(),
+          'lastSenderId': user.uid,
+        });
+      } else {
+        await chatRef.update({
+          'lastMessage': message,
+          'lastMessageAt': FieldValue.serverTimestamp(),
+          'lastSenderId': user.uid,
+        });
+      }
+
+      await chatRef.collection('messages').add({
+        'senderId': user.uid,
+        'senderName': user.displayName ?? 'User',
+        'text': message,
+        'sentAt': FieldValue.serverTimestamp(),
+      });
+      messageController.clear();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message send nahi hua: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    messageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Login zaroori hai.')),
+      );
+    }
+
+    final chatRef =
+        FirebaseFirestore.instance.collection('chats').doc(widget.chatId);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.otherPersonName, style: const TextStyle(fontSize: 17)),
+            Text(
+              widget.listingTitle,
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: chatRef
+                  .collection('messages')
+                  .orderBy('sentAt')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('Chat load nahi ho paayi.'),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final messages = snapshot.data!.docs;
+                if (messages.isEmpty) {
+                  return const Center(
+                    child: Text('Chat shuru karein. Pehla message bhejein.'),
+                  );
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final data = messages[index].data();
+                    final mine = data['senderId'] == user.uid;
+                    final sentAt = data['sentAt'];
+                    final time = sentAt is Timestamp
+                        ? TimeOfDay.fromDateTime(sentAt.toDate()).format(context)
+                        : '';
+                    return Align(
+                      alignment: mine
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 300),
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: mine ? Colors.green.shade100 : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(data['text']?.toString() ?? ''),
+                            if (time.isNotEmpty)
+                              Text(
+                                time,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: messageController,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 2000,
+                      decoration: const InputDecoration(
+                        hintText: 'Message likhein...',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: sending ? null : sendMessage,
+                    icon: sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// OWNER CHAT INBOX
+
+class OwnerChatInboxPage extends StatelessWidget {
+  const OwnerChatInboxPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Login zaroori hai.')),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Customer Chats')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('chats')
+            .where('ownerId', isEqualTo: user.uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Chats load error: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final chats = [...snapshot.data!.docs];
+          chats.sort((a, b) {
+            final aTime = a.data()['lastMessageAt'];
+            final bTime = b.data()['lastMessageAt'];
+            final at = aTime is Timestamp ? aTime.millisecondsSinceEpoch : 0;
+            final bt = bTime is Timestamp ? bTime.millisecondsSinceEpoch : 0;
+            return bt.compareTo(at);
+          });
+          if (chats.isEmpty) {
+            return const Center(child: Text('Abhi koi customer chat nahi hai.'));
+          }
+          return ListView.builder(
+            itemCount: chats.length,
+            itemBuilder: (context, index) {
+              final doc = chats[index];
+              final data = doc.data();
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  title: Text(data['customerName']?.toString() ?? 'Customer'),
+                  subtitle: Text(
+                    '${data['listingTitle'] ?? 'Saman'}\n'
+                    '${data['lastMessage'] ?? 'Naya chat'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatPage(
+                          chatId: doc.id,
+                          listingId: data['listingId']?.toString() ?? '',
+                          listingTitle: data['listingTitle']?.toString() ?? 'Saman',
+                          ownerId: user.uid,
+                          customerId: data['customerId']?.toString() ?? '',
+                          otherPersonName:
+                              data['customerName']?.toString() ?? 'Customer',
+                          isOwner: true,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -1244,17 +1798,34 @@ final bookingSnapshot = await FirebaseFirestore.instance
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AdminBookingHistoryPage(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.history),
-                        label: const Text('Booking History'),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const OwnerChatInboxPage(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.chat_bubble_outline),
+                            label: const Text('Chats'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AdminBookingHistoryPage(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.history),
+                            label: const Text('Booking History'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
