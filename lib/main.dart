@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -9,14 +10,14 @@ import 'package:image_picker/image_picker.dart';
 import 'services/cloudinary_upload_service.dart';
 
 // Lightweight system UI sounds; no extra audio package or downloaded assets.
-Future<void> playAppSound({bool alert = false}) async {
-  try {
-    await SystemSound.play(
+void playAppSound({bool alert = false}) {
+  unawaited(
+    SystemSound.play(
       alert ? SystemSoundType.alert : SystemSoundType.click,
-    );
-  } catch (_) {
-    // Sound must never interrupt a booking, chat, or other app action.
-  }
+    ).catchError((Object _) {
+      // Sound must never interrupt a booking, chat, or other app action.
+    }),
+  );
 }
 
 Future<void> main() async {
@@ -608,7 +609,7 @@ class _AddListingPageState extends State<AddListingPage> {
 
       if (!mounted) return;
 
-      await playAppSound(alert: true);
+      playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Listing publish ho gayi.')),
       );
@@ -1054,7 +1055,7 @@ class _ListingCommentsSectionState extends State<ListingCommentsSection> {
       });
       if (mounted) {
         commentController.clear();
-        await playAppSound();
+        playAppSound();
       }
     } catch (e) {
       if (!mounted) return;
