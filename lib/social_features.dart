@@ -7,16 +7,46 @@ final _db = FirebaseFirestore.instance;
 Future<void> openListingChat(BuildContext context, {required String listingId, required Map<String, dynamic> listing}) async {
   final user = FirebaseAuth.instance.currentUser;
   final ownerId = (listing['ownerId'] ?? '').toString();
-  if (user == null || ownerId.isEmpty || ownerId == user.uid) return;
+  if (user == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Chat ke liye pehle login karein.')),
+    );
+    return;
+  }
+  if (ownerId.isEmpty || ownerId == user.uid) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Is listing ke owner se chat available nahi hai.')),
+    );
+    return;
+  }
   final ids = [ownerId, user.uid]..sort();
   final chatId = '${listingId}_${ids.join('_')}';
-  await _db.collection('chats').doc(chatId).set({
-    'listingId': listingId, 'listingTitle': listing['title'] ?? 'Rental item',
-    'ownerId': ownerId, 'renterId': user.uid, 'participants': [ownerId, user.uid],
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-  if (!context.mounted) return;
-  Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(chatId: chatId, title: (listing['title'] ?? 'Chat').toString())));
+  try {
+    await _db.collection('chats').doc(chatId).set({
+      'listingId': listingId,
+      'listingTitle': listing['title'] ?? 'Rental item',
+      'ownerId': ownerId,
+      'renterId': user.uid,
+      'participants': [ownerId, user.uid],
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatRoomPage(
+          chatId: chatId,
+          title: (listing['title'] ?? 'Chat').toString(),
+        ),
+      ),
+    );
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Chat open nahi hui: $error')),
+      );
+    }
+  }
 }
 
 Future<void> openBookingChat(BuildContext context, {required String bookingId, required Map<String, dynamic> booking}) async {
@@ -24,14 +54,33 @@ Future<void> openBookingChat(BuildContext context, {required String bookingId, r
   final ownerId = (booking['ownerId'] ?? '').toString();
   final renterId = (booking['renterId'] ?? '').toString();
   if (user == null || ownerId.isEmpty || renterId.isEmpty || (user.uid != ownerId && user.uid != renterId)) return;
-  await _db.collection('chats').doc(bookingId).set({
-    'bookingId': bookingId, 'listingId': booking['listingId'] ?? '',
-    'listingTitle': booking['listingTitle'] ?? 'Rental item',
-    'ownerId': ownerId, 'renterId': renterId, 'participants': [ownerId, renterId],
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
-  if (!context.mounted) return;
-  Navigator.push(context, MaterialPageRoute(builder: (_) => ChatRoomPage(chatId: bookingId, title: (booking['listingTitle'] ?? 'Chat').toString())));
+  try {
+    await _db.collection('chats').doc(bookingId).set({
+      'bookingId': bookingId,
+      'listingId': booking['listingId'] ?? '',
+      'listingTitle': booking['listingTitle'] ?? 'Rental item',
+      'ownerId': ownerId,
+      'renterId': renterId,
+      'participants': [ownerId, renterId],
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatRoomPage(
+          chatId: bookingId,
+          title: (booking['listingTitle'] ?? 'Chat').toString(),
+        ),
+      ),
+    );
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Booking chat open nahi hui: $error')),
+      );
+    }
+  }
 }
 
 class ListingCommentsSection extends StatefulWidget {
@@ -55,6 +104,7 @@ class _ListingCommentsSectionState extends State<ListingCommentsSection> {
         'text': text, 'userId': user.uid, 'userName': user.displayName ?? user.email ?? 'User',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      if (!mounted) return;
       controller.clear();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Comment send nahi hua: $e')));
@@ -112,7 +162,7 @@ class MessagesPage extends StatelessWidget {
             final bm = bt is Timestamp ? bt.millisecondsSinceEpoch : 0;
             return bm.compareTo(am);
           });
-          if (docs.isEmpty) return const Center(child: Text('Abhi koi chat nahi hai.\\nListing par jaakar owner se baat karein.', textAlign: TextAlign.center));
+          if (docs.isEmpty) return const Center(child: Text('Abhi koi chat nahi hai.\nListing par jaakar owner se baat karein.', textAlign: TextAlign.center));
           return ListView.builder(itemCount: docs.length, itemBuilder: (context, index) {
             final doc = docs[index]; final data = doc.data();
             return ListTile(
