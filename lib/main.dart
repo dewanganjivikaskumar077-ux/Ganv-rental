@@ -374,6 +374,7 @@ class ListingsPage extends StatefulWidget {
 class _ListingsPageState extends State<ListingsPage> {
   String selectedCategory = 'Sabhi';
   String searchText = '';
+  String sortBy = 'Latest';
 
   final categories = [
     'Sabhi',
@@ -429,6 +430,26 @@ class _ListingsPageState extends State<ListingsPage> {
             },
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Row(
+            children: [
+              const Text('Sort by:'),
+              const SizedBox(width: 12),
+              DropdownButton<String>(
+                value: sortBy,
+                items: const [
+                  DropdownMenuItem(value: 'Latest', child: Text('Latest')),
+                  DropdownMenuItem(value: 'Low rent', child: Text('Low rent first')),
+                  DropdownMenuItem(value: 'High rent', child: Text('High rent first')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => sortBy = value);
+                },
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance
@@ -467,6 +488,14 @@ class _ListingsPageState extends State<ListingsPage> {
                     searchMatch &&
                     data['available'] != false;
               }).toList();
+
+              if (sortBy == 'Low rent') {
+                filtered.sort((a, b) =>
+                    ((a.data()['rent'] as num?) ?? 0).compareTo((b.data()['rent'] as num?) ?? 0));
+              } else if (sortBy == 'High rent') {
+                filtered.sort((a, b) =>
+                    ((b.data()['rent'] as num?) ?? 0).compareTo((a.data()['rent'] as num?) ?? 0));
+              }
 
               if (filtered.isEmpty) {
                 return const Center(
