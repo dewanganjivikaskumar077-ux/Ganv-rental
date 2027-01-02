@@ -203,6 +203,7 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
         'createdAt': FieldValue.serverTimestamp(),
       });
       await chat.set({'lastMessage': text, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      if (!mounted) return;
       controller.clear();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message send nahi hua: $e')));
