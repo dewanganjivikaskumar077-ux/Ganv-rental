@@ -1720,16 +1720,23 @@ class _ProfilePageState extends State<ProfilePage> {
   bool uploading = false;
 
   Future<void> pickProfilePhoto() async {
-    final picker = ImagePicker();
+    try {
+      final picker = ImagePicker();
 
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-      maxWidth: 1200,
-    );
+      final image = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1200,
+      );
 
-    if (image != null && mounted) {
-      setState(() => selectedImage = image);
+      if (image != null && mounted) {
+        setState(() => selectedImage = image);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Profile photo select nahi hui: $e')),
+      );
     }
   }
 
@@ -1890,7 +1897,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   Text(user.email ?? ''),
-                  const SizedBox(height: 20),
                   const SizedBox(height: 20),
                   OutlinedButton.icon(
                     onPressed: () async {
