@@ -24,7 +24,7 @@ Future<void> openListingChat(BuildContext context, {required String listingId, r
   try {
     await _db.collection('chats').doc(chatId).set({
       'listingId': listingId,
-      'listingTitle': listing['title'] ?? 'Rental item',
+      'listingTitle': (listing['title'] ?? 'Rental item').toString(),
       'ownerId': ownerId,
       'renterId': user.uid,
       'participants': [ownerId, user.uid],
@@ -57,8 +57,8 @@ Future<void> openBookingChat(BuildContext context, {required String bookingId, r
   try {
     await _db.collection('chats').doc(bookingId).set({
       'bookingId': bookingId,
-      'listingId': booking['listingId'] ?? '',
-      'listingTitle': booking['listingTitle'] ?? 'Rental item',
+      'listingId': (booking['listingId'] ?? '').toString(),
+      'listingTitle': (booking['listingTitle'] ?? 'Rental item').toString(),
       'ownerId': ownerId,
       'renterId': renterId,
       'participants': [ownerId, renterId],
