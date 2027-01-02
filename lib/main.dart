@@ -629,6 +629,72 @@ class _AddListingPageState extends State<AddListingPage> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.green.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Saman ki Photo',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: selectedImage == null
+                      ? Container(
+                          height: 170,
+                          color: Colors.green.shade50,
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 42,
+                                color: Colors.green,
+                              ),
+                              SizedBox(height: 8),
+                              Text('Abhi koi photo select nahi ki'),
+                            ],
+                          ),
+                        )
+                      : Image.file(
+                          File(selectedImage!.path),
+                          height: 190,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: loading ? null : pickListingImage,
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: Text(
+                    selectedImage == null
+                        ? 'Gallery se Photo Chune'
+                        : 'Photo Badlein',
+                  ),
+                ),
+                if (selectedImage != null)
+                  TextButton.icon(
+                    onPressed: loading
+                        ? null
+                        : () => setState(() => selectedImage = null),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Photo Hatayein'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
           TextField(
             controller: titleController,
             decoration: const InputDecoration(
@@ -709,25 +775,6 @@ class _AddListingPageState extends State<AddListingPage> {
             ),
           ),
           const SizedBox(height: 22),
-                    if (selectedImage != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.file(
-                File(selectedImage!.path),
-                height: 190,
-                fit: BoxFit.cover,
-              ),
-            ),
-          OutlinedButton.icon(
-            onPressed: loading ? null : pickListingImage,
-            icon: const Icon(Icons.photo_library_outlined),
-            label: Text(
-              selectedImage == null
-                  ? 'Saman ki photo chune'
-                  : 'Dusri photo chune',
-            ),
-          ),
-          const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: loading ? null : saveListing,
             icon: const Icon(Icons.publish),
@@ -1753,24 +1800,85 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 65,
-                    backgroundColor: Colors.green.shade100,
-                    backgroundImage: selectedImage != null
-                        ? FileImage(File(selectedImage!.path))
-                        : (profileUrl != null &&
-                                profileUrl.isNotEmpty
-                            ? NetworkImage(profileUrl)
-                            : null) as ImageProvider?,
-                    child: selectedImage == null &&
-                            (profileUrl == null ||
-                                profileUrl.isEmpty)
-                        ? const Icon(
-                            Icons.person,
-                            size: 65,
-                            color: Colors.green,
-                          )
-                        : null,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Profile Photo',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        CircleAvatar(
+                          radius: 65,
+                          backgroundColor: Colors.green.shade100,
+                          backgroundImage: selectedImage != null
+                              ? FileImage(File(selectedImage!.path))
+                              : (profileUrl != null && profileUrl.isNotEmpty
+                                  ? NetworkImage(profileUrl)
+                                  : null) as ImageProvider?,
+                          child: selectedImage == null &&
+                                  (profileUrl == null || profileUrl.isEmpty)
+                              ? const Icon(
+                                  Icons.person,
+                                  size: 65,
+                                  color: Colors.green,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: uploading ? null : pickProfilePhoto,
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: Text(
+                              selectedImage == null
+                                  ? 'Gallery se Profile Photo Chune'
+                                  : 'Dusri Photo Chune',
+                            ),
+                          ),
+                        ),
+                        if (selectedImage != null) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: uploading ? null : uploadProfilePhoto,
+                              icon: uploading
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.cloud_upload_outlined),
+                              label: Text(
+                                uploading
+                                    ? 'Photo Upload Ho Rahi Hai...'
+                                    : 'Profile Photo Save Karo',
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: uploading
+                                ? null
+                                : () => setState(() => selectedImage = null),
+                            child: const Text('Photo Hatayein'),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -1782,23 +1890,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   Text(user.email ?? ''),
                   const SizedBox(height: 20),
-                  OutlinedButton.icon(
-                    onPressed: uploading ? null : pickProfilePhoto,
-                    icon: const Icon(Icons.photo_library),
-                    label: const Text('Profile Photo Chune'),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    onPressed: uploading || selectedImage == null
-                        ? null
-                        : uploadProfilePhoto,
-                    icon: const Icon(Icons.cloud_upload),
-                    label: Text(
-                      uploading
-                          ? 'Photo Upload Ho Rahi Hai...'
-                          : 'Photo Save Karo',
-                    ),
-                  ),
                   const SizedBox(height: 20),
                   OutlinedButton.icon(
                     onPressed: () async {
