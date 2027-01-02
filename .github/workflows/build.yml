@@ -126,6 +126,88 @@ jobs:
               app.write_text("\n".join(lines) + "\n")
           PY
 
+      - name: Restore encrypted Android signing key
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_ENCRYPTION_PASSWORD" ]; then
+            echo "BACKUP_ENCRYPTION_PASSWORD secret is missing."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ganvrental-signing"
+          printf '%s' "$BACKUP_ENCRYPTION_PASSWORD" | gpg --batch --no-symkey-cache --pinentry-mode loopback --passphrase-fd 0 --decrypt \
+            --output "$RUNNER_TEMP/ganvrental-signing/ganvrental-release.p12" \
+            .github/secure/ganvrental-release.p12.gpg
+          chmod 600 "$RUNNER_TEMP/ganvrental-signing/ganvrental-release.p12"
+
+      - name: Configure Android release signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GANV_KEYSTORE_PATH: ${{ runner.temp }}/ganvrental-signing/ganvrental-release.p12
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "KEYSTORE_PASSWORD secret is missing."
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidates = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle"),
+          ]
+          app = next((p for p in candidates if p.exists()), None)
+          if app is None:
+              raise SystemExit("Android app Gradle file not found")
+
+          text = app.read_text()
+          if app.name.endswith(".kts"):
+              signing = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("GANV_KEYSTORE_PATH"))
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = "ganvrental"
+                      keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
+          '''
+              debug = 'signingConfig = signingConfigs.getByName("debug")'
+              release = 'signingConfig = signingConfigs.getByName("release")'
+          else:
+              signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("GANV_KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias "ganvrental"
+                      keyPassword System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
+          '''
+              debug = 'signingConfig signingConfigs.debug'
+              release = 'signingConfig signingConfigs.release'
+
+          if "signingConfigs" in text and "ganvrental" in text:
+              raise SystemExit("Release signing already appears configured; refusing duplicate insertion")
+          if debug not in text:
+              raise SystemExit("Expected default debug signing line not found; refusing unsafe Gradle edit")
+          if not re.search(r"(?m)^\s*buildTypes\s*\{", text):
+              raise SystemExit("Gradle buildTypes block not found")
+
+          text = re.sub(r"(?m)^(\s*)buildTypes\s*\{",
+                        lambda m: signing + "\n" + m.group(1) + "buildTypes {",
+                        text, count=1)
+          text = text.replace(debug, release, 1)
+          app.write_text(text)
+          print("Configured release signing in", app)
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
