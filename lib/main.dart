@@ -888,7 +888,7 @@ class ListingDetailPage extends StatelessWidget {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      await playAppSound(alert: true);
+      playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Booking request bhej di gayi.')),
       );
@@ -1325,7 +1325,7 @@ class _ChatPageState extends State<ChatPage> {
         'sentAt': FieldValue.serverTimestamp(),
       });
       messageController.clear();
-      await playAppSound();
+      playAppSound();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2211,7 +2211,7 @@ class AdminListingBookingsPage extends StatelessWidget {
 
       if (!context.mounted) return;
 
-      await playAppSound(alert: true);
+      playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2402,7 +2402,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
       setState(() => selectedImage = null);
 
-      await playAppSound();
+      playAppSound();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Profile photo save ho gayi!'),
