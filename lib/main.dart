@@ -1,11 +1,24 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'services/cloudinary_upload_service.dart';
+
+// Lightweight system UI sounds; no extra audio package or downloaded assets.
+Future<void> playAppSound({bool alert = false}) async {
+  try {
+    await SystemSound.play(
+      alert ? SystemSoundType.alert : SystemSoundType.click,
+    );
+  } catch (_) {
+    // Sound must never interrupt a booking, chat, or other app action.
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
@@ -595,6 +608,7 @@ class _AddListingPageState extends State<AddListingPage> {
 
       if (!mounted) return;
 
+      await playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Listing publish ho gayi.')),
       );
@@ -873,6 +887,7 @@ class ListingDetailPage extends StatelessWidget {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
+      await playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Booking request bhej di gayi.')),
       );
@@ -1037,7 +1052,10 @@ class _ListingCommentsSectionState extends State<ListingCommentsSection> {
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      if (mounted) commentController.clear();
+      if (mounted) {
+        commentController.clear();
+        await playAppSound();
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1306,6 +1324,7 @@ class _ChatPageState extends State<ChatPage> {
         'sentAt': FieldValue.serverTimestamp(),
       });
       messageController.clear();
+      await playAppSound();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2191,6 +2210,7 @@ class AdminListingBookingsPage extends StatelessWidget {
 
       if (!context.mounted) return;
 
+      await playAppSound(alert: true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2381,6 +2401,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
       setState(() => selectedImage = null);
 
+      await playAppSound();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Profile photo save ho gayi!'),
