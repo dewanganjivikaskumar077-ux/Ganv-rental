@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -154,10 +157,23 @@ jobs:
       - name: Generate App Icon
         run: dart run flutter_launcher_icons
 
+      - name: Analyze Flutter code
+        run: flutter analyze
+        continue-on-error: true
+
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Upload APK for pull request verification
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ganv-rental-pr-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
       - name: Publish direct APK download
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
