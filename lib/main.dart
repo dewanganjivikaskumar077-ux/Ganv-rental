@@ -69,8 +69,168 @@ class AuthGate extends StatelessWidget {
           return const LoginPage();
         }
 
-        return const HomePage();
+        return GanvRentalEntryScreen(
+          key: ValueKey(snapshot.data!.uid),
+        );
       },
+    );
+  }
+}
+
+// GANV RENTAL - APP ENTRY ANIMATION
+class GanvRentalEntryScreen extends StatefulWidget {
+  const GanvRentalEntryScreen({super.key});
+
+  @override
+  State<GanvRentalEntryScreen> createState() => _GanvRentalEntryScreenState();
+}
+
+class _GanvRentalEntryScreenState extends State<GanvRentalEntryScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController controller;
+  late final Animation<double> fadeAnimation;
+  late final Animation<double> scaleAnimation;
+  late final Animation<Offset> slideAnimation;
+  bool animationFinished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
+    fadeAnimation = CurvedAnimation(
+      parent: controller,
+      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+    );
+    scaleAnimation = Tween<double>(begin: 0.55, end: 1).animate(
+      CurvedAnimation(
+        parent: controller,
+        curve: const Interval(0.0, 0.75, curve: Curves.elasticOut),
+      ),
+    );
+    slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.22),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: controller,
+        curve: const Interval(0.2, 0.9, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    controller.forward().whenComplete(() {
+      if (mounted) {
+        setState(() => animationFinished = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (animationFinished) return const HomePage();
+
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF123D2B),
+              Color(0xFF176B43),
+              Color(0xFF0D3024),
+            ],
+          ),
+        ),
+        child: AnimatedBuilder(
+          animation: controller,
+          builder: (context, child) {
+            return Opacity(
+              opacity: fadeAnimation.value,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.scale(
+                      scale: scaleAnimation.value,
+                      child: Container(
+                        width: 132,
+                        height: 132,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.2),
+                              blurRadius: 28,
+                              spreadRadius: 3,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.home_work_rounded,
+                          size: 76,
+                          color: Color(0xFF176B43),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    SlideTransition(
+                      position: slideAnimation,
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Ganv Rental',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 34,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Text(
+                            'Gaon ki zaroorat, ab aasani se kiraye par',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.88),
+                              fontSize: 14,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          SizedBox(
+                            width: 34,
+                            height: 3,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: const LinearProgressIndicator(
+                                backgroundColor: Color(0x557FFFFFFF),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
