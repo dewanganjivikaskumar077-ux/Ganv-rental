@@ -275,16 +275,23 @@ class _LoginPageState extends State<LoginPage> {
       final signedInUser = result.user;
 
       if (signedInUser != null) {
-        await FirebaseFirestore.instance
+        final userRef = FirebaseFirestore.instance
             .collection('users')
-            .doc(signedInUser.uid)
-            .set({
+            .doc(signedInUser.uid);
+        final existingProfile = await userRef.get();
+
+        final profileData = <String, dynamic>{
           'name': signedInUser.displayName ?? googleUser.displayName,
           'email': signedInUser.email ?? googleUser.email,
           'photoUrl': signedInUser.photoURL,
           'role': 'user',
-          'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        };
+
+        if (!existingProfile.exists) {
+          profileData['createdAt'] = FieldValue.serverTimestamp();
+        }
+
+        await userRef.set(profileData, SetOptions(merge: true));
       }
     } on FirebaseAuthException catch (e) {
       if (mounted) showMessage(e.message ?? 'Google login fail ho gaya.');
