@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
@@ -251,6 +252,74 @@ class _LoginPageState extends State<LoginPage> {
 
   bool isRegister = false;
   bool loading = false;
+  bool googleSignInInitialized = false;
+
+  Future<void> signInWithGoogle() async {
+    setState(() => loading = true);
+
+    try {
+      if (!googleSignInInitialized) {
+        await GoogleSignIn.instance.initialize();
+        googleSignInInitialized = true;
+      }
+
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final googleAuth = googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
+      );
+
+      final result = await FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
+      final signedInUser = result.user;
+
+      if (signedInUser != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(signedInUser.uid)
+            .set({
+          'name': signedInUser.displayName ?? googleUser.displayName,
+          'email': signedInUser.email ?? googleUser.email,
+          'photoUrl': signedInUser.photoURL,
+          'role': 'user',
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showMessage(e.message ?? 'Google login fail ho gaya.');
+    } catch (e) {
+      if (mounted) {
+        showMessage('Google login nahi ho paya. Firebase Google setup check karein: $e');
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> resetPassword() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty) {
+      showMessage('Password reset ke liye pehle email bharo.');
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (mounted) {
+        showMessage('Password reset link email par bhej diya gaya hai.');
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showMessage(e.message ?? 'Reset email nahi bheja ja saka.');
+    } catch (e) {
+      if (mounted) showMessage('Error: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
 
   Future<void> submit() async {
     final email = emailController.text.trim();
@@ -386,6 +455,17 @@ class _LoginPageState extends State<LoginPage> {
                   child: loading
                       ? const CircularProgressIndicator()
                       : Text(isRegister ? 'Account banao' : 'Login'),
+                ),
+                if (!isRegister)
+                  TextButton(
+                    onPressed: loading ? null : resetPassword,
+                    child: const Text('Password bhool gaye?'),
+                  ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: loading ? null : signInWithGoogle,
+                  icon: const Icon(Icons.g_mobiledata, size: 28),
+                  label: const Text('Google se Login karein'),
                 ),
                 TextButton(
                   onPressed: loading
