@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/photo-upload
   pull_request:
     branches:
       - main
@@ -153,6 +154,29 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Set increasing Android build number
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path("pubspec.yaml")
+          content = path.read_text()
+          build_number = os.environ["GITHUB_RUN_NUMBER"]
+          updated, count = re.subn(
+              r"^version:.*$",
+              f"version: 1.0.0+{build_number}",
+              content,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if count != 1:
+              raise SystemExit("Could not set Android build number")
+          path.write_text(updated)
+          print(f"Android build number set to {build_number}")
+          PY
 
       - name: Generate App Icon
         run: dart run flutter_launcher_icons
