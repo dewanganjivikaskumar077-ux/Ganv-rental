@@ -1843,6 +1843,44 @@ Color customerBookingStatusColor(dynamic status) {
 
 
 
+class _BookingSummaryCard extends StatelessWidget {
+  final String title;
+  final int count;
+  final Color color;
+
+  const _BookingSummaryCard({
+    required this.title,
+    required this.count,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 145,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TextStyle(color: color)),
+              const SizedBox(height: 4),
+              Text(
+                count.toString(),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MyBookingsPage extends StatelessWidget {
   const MyBookingsPage({super.key});
 
@@ -1870,7 +1908,18 @@ class MyBookingsPage extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final docs = snapshot.data!.docs;
+          final docs = [...snapshot.data!.docs];
+          docs.sort((a, b) {
+            final aCreatedAt = a.data()['createdAt'];
+            final bCreatedAt = b.data()['createdAt'];
+            final aTime = aCreatedAt is Timestamp
+                ? aCreatedAt.millisecondsSinceEpoch
+                : 0;
+            final bTime = bCreatedAt is Timestamp
+                ? bCreatedAt.millisecondsSinceEpoch
+                : 0;
+            return bTime.compareTo(aTime);
+          });
 
           if (docs.isEmpty) {
             return const Center(
@@ -1878,55 +1927,111 @@ class MyBookingsPage extends StatelessWidget {
             );
           }
 
-          return ListView.builder(
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-              final booking = docs[index].data();
+          final pendingCount = docs.where(
+            (doc) => doc.data()['status'] == 'pending',
+          ).length;
+          final acceptedCount = docs.where(
+            (doc) => doc.data()['status'] == 'approved',
+          ).length;
+          final rejectedCount = docs.where(
+            (doc) => doc.data()['status'] == 'rejected',
+          ).length;
 
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_note),
-                  title: Text(
-                    booking['listingTitle']?.toString() ?? 'Rental',
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              const Text(
+                'Mera Booking Dashboard',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _BookingSummaryCard(
+                    title: 'Total',
+                    count: docs.length,
+                    color: Colors.blue,
                   ),
+                  _BookingSummaryCard(
+                    title: 'Pending',
+                    count: pendingCount,
+                    color: Colors.orange,
+                  ),
+                  _BookingSummaryCard(
+                    title: 'Accepted',
+                    count: acceptedCount,
+                    color: Colors.green,
+                  ),
+                  _BookingSummaryCard(
+                    title: 'Rejected',
+                    count: rejectedCount,
+                    color: Colors.red,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ...docs.map((doc) {
+                final booking = doc.data();
+                final notificationMessage =
+                    booking['notificationMessage']?.toString() ?? '';
 
-                  
-subtitle: Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    const Text('Booking Status:'),
-    const SizedBox(height: 6),
-    Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: customerBookingStatusColor(
-          booking['status'],
-        ).withOpacity(0.15),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        customerBookingStatusLabel(booking['status']),
-        style: TextStyle(
-          color: customerBookingStatusColor(
-            booking['status'],
-          ),
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    ),
-    const SizedBox(height: 6),
-    Text(
-      'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
-    ),
-  ],
-),
-                  
-                ),
-              );
-            },
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.event_note),
+                    title: Text(
+                      booking['listingTitle']?.toString() ?? 'Rental',
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Booking Status:'),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: customerBookingStatusColor(
+                              booking['status'],
+                            ).withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            customerBookingStatusLabel(booking['status']),
+                            style: TextStyle(
+                              color: customerBookingStatusColor(
+                                booking['status'],
+                              ),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Owner: ${booking['ownerName'] ?? '-'}',
+                        ),
+                        Text(
+                          'Location: ${booking['renterLocation'] ?? 'Purani booking'}',
+                        ),
+                        if (notificationMessage.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            notificationMessage,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    isThreeLine: true,
+                  ),
+                );
+              }),
+            ],
           );
         },
       ),
