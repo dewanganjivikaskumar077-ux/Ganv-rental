@@ -17,6 +17,7 @@ dependencies:
   firebase_auth: ^7.2.0
   cloud_firestore: ^7.3.0
   firebase_storage: ^14.0.1
+  google_sign_in: ^6.2.2
 
   intl: ^0.20.2
   image_picker: ^1.1.2
