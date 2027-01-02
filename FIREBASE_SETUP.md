@@ -22,7 +22,8 @@ The checked-in `google-services.json` contains the Android package `com.ganvrent
 6. Download the refreshed `google-services.json` after enabling Google and adding fingerprints. Replace the repository root file `google-services.json`. Confirm it contains an OAuth client entry for the Android app and a Web client ID.
 7. Create/confirm a Cloud Firestore database in Native mode. Choose the database location carefully; it cannot be changed later.
 8. Review and publish `firestore.rules` only after the pending rule changes have been approved and tested. The repository copy is not automatically deployed to Firebase.
-9. Create any Firestore composite indexes requested by the app's queries. The owner booking detail query filters by both `ownerId` and `listingId`.
+9. Deploy the checked-in composite index configuration with `firebase deploy --only firestore:indexes` from the repository root after Firebase CLI login. The owner booking detail query filters by both `ownerId` and `listingId`.
+10. Do not deploy `firestore.rules` until the rule changes needed for booking deletion and booking-create validation have been reviewed and explicitly approved.
 
 ## Cloudinary checklist
 
