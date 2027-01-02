@@ -1267,6 +1267,19 @@ class AdminDashboardPage extends StatelessWidget {
   }
 }
 
+Future<void> updateBookingStatus(BuildContext context, String bookingId, String status) async {
+  try {
+    await FirebaseFirestore.instance.collection('bookings').doc(bookingId).update({
+      'status': status,
+    });
+    if (context.mounted) {
+      msg(context, status == 'accepted' ? 'Booking accept ho gayi.' : 'Booking reject kar di gayi.');
+    }
+  } catch (e) {
+    if (context.mounted) msg(context, 'Booking update nahi hui: $e');
+  }
+}
+
 // ADMIN - INDIVIDUAL LISTING BOOKINGS
 
 class AdminListingBookingsPage extends StatelessWidget {
@@ -1347,11 +1360,11 @@ class AdminListingBookingsPage extends StatelessWidget {
                           ),
                           if (status == 'pending') ...[
                             FilledButton.tonal(
-                              onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(bookingId).update({'status': 'accepted', 'updatedAt': FieldValue.serverTimestamp()}),
+                              onPressed: () => updateBookingStatus(context, bookingId, 'accepted'),
                               child: const Text('Accept'),
                             ),
                             TextButton(
-                              onPressed: () => FirebaseFirestore.instance.collection('bookings').doc(bookingId).update({'status': 'rejected', 'updatedAt': FieldValue.serverTimestamp()}),
+                              onPressed: () => updateBookingStatus(context, bookingId, 'rejected'),
                               child: const Text('Reject'),
                             ),
                           ],
