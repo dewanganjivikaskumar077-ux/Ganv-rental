@@ -1187,6 +1187,31 @@ final bookingSnapshot = await FirebaseFirestore.instance
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Business Overview',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AdminBookingHistoryPage(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.history),
+                        label: const Text('Booking History'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   Card(
                     child: ListTile(
                       leading: const Icon(
@@ -1306,6 +1331,143 @@ final bookingSnapshot = await FirebaseFirestore.instance
             },
           );
         },
+    );
+  }
+}
+
+// ADMIN - COMPLETE BOOKING HISTORY
+
+class AdminBookingHistoryPage extends StatelessWidget {
+  const AdminBookingHistoryPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Login zaroori hai.')),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Booking History'),
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('bookings')
+            .where('ownerId', isEqualTo: user.uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Booking history load error: ${snapshot.error}'),
+            );
+          }
+
+          if (!snapshot.hasData) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          final bookings = [...snapshot.data!.docs];
+          bookings.sort((a, b) {
+            final aCreatedAt = a.data()['createdAt'];
+            final bCreatedAt = b.data()['createdAt'];
+            final aTime = aCreatedAt is Timestamp
+                ? aCreatedAt.millisecondsSinceEpoch
+                : 0;
+            final bTime = bCreatedAt is Timestamp
+                ? bCreatedAt.millisecondsSinceEpoch
+                : 0;
+            return bTime.compareTo(aTime);
+          });
+
+          if (bookings.isEmpty) {
+            return const Center(
+              child: Text('Abhi tak koi booking history nahi hai.'),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: bookings.length,
+            itemBuilder: (context, index) {
+              final data = bookings[index].data();
+              final status = data['status'] ?? 'pending';
+              final createdAt = data['createdAt'];
+              final bookingDate = createdAt is Timestamp
+                  ? createdAt.toDate().toLocal().toString().split('.').first
+                  : 'Date unavailable';
+
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.event_note,
+                          color: Colors.green,
+                        ),
+                        title: Text(
+                          data['listingTitle']?.toString() ?? 'Saman',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Customer: ${data['renterName'] ?? 'Customer'}\\n'
+                          'Email: ${data['renterEmail'] ?? '-'}\\n'
+                          'Location: ${data['renterLocation'] ?? '-'}',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: customerBookingStatusColor(status)
+                                  .withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              bookingStatusLabel(status),
+                              style: TextStyle(
+                                color: customerBookingStatusColor(status),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Flexible(
+                            child: Text(
+                              bookingDate,
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
