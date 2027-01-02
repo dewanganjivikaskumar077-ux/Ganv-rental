@@ -1,0 +1,77 @@
+name: Create encrypted Android signing key
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type CREATE once to generate the permanent signing key
+        required: true
+        type: string
+        default: NO
+
+permissions:
+  contents: write
+
+jobs:
+  create-signing-key:
+    if: ${{ inputs.confirm == 'CREATE' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate and encrypt permanent keystore
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$BACKUP_ENCRYPTION_PASSWORD" ]; then
+            echo "Required GitHub Secrets are missing."
+            exit 1
+          fi
+
+          encrypted_file=".github/secure/ganvrental-release.p12.gpg"
+          if [ -e "$encrypted_file" ]; then
+            echo "An encrypted signing key already exists. Refusing to generate another."
+            exit 1
+          fi
+
+          mkdir -p "$(dirname "$encrypted_file")"
+          keystore="$RUNNER_TEMP/ganvrental-release.p12"
+
+          keytool -genkeypair -noprompt \
+            -alias ganvrental \
+            -keyalg RSA \
+            -keysize 4096 \
+            -validity 10000 \
+            -keystore "$keystore" \
+            -storetype PKCS12 \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Ganv Rental, OU=Android, O=Ganv Rental, C=IN"
+
+          printf '%s' "$BACKUP_ENCRYPTION_PASSWORD" | \
+            gpg --batch --yes --no-symkey-cache --pinentry-mode loopback \
+              --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+              --output "$encrypted_file" "$keystore"
+
+          echo "Public certificate fingerprints (safe to share):"
+          keytool -list -v -keystore "$keystore" \
+            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" \
+            -alias ganvrental | grep -E 'SHA1:|SHA256:'
+
+          rm -f "$keystore"
+
+      - name: Commit encrypted keystore only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/secure/ganvrental-release.p12.gpg
+          git commit -m "Add encrypted Android signing keystore"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
