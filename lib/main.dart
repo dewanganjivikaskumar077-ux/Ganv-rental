@@ -517,9 +517,14 @@ class ListingCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(14),
         leading: CircleAvatar(
-          radius: 27,
+          radius: 30,
           backgroundColor: Colors.green.shade50,
-          child: const Icon(Icons.home_work, color: Colors.green),
+          backgroundImage: (data['imageUrl'] is String && (data['imageUrl'] as String).isNotEmpty)
+              ? NetworkImage(data['imageUrl'] as String)
+              : null,
+          child: (data['imageUrl'] is String && (data['imageUrl'] as String).isNotEmpty)
+              ? null
+              : const Icon(Icons.home_work, color: Colors.green),
         ),
         title: Text(
           data['title'] ?? 'Rental listing',
@@ -951,6 +956,22 @@ class ListingDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          if (data['imageUrl'] is String && (data['imageUrl'] as String).isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.network(
+                data['imageUrl'] as String,
+                height: 220,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 160,
+                  color: Colors.grey.shade200,
+                  child: const Icon(Icons.image_not_supported_outlined, size: 42),
+                ),
+              ),
+            ),
+          const SizedBox(height: 14),
           Text(
             data['title']?.toString() ?? 'Rental Listing',
             style: const TextStyle(
